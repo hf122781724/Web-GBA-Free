@@ -1,0 +1,484 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="theme-color" content="#1769c9">
+  <title data-i18n="app.title">FreeGBA · 本地 GBA 模拟器</title>
+  <link rel="stylesheet" href="css/app.css?v=1.0.1">
+</head>
+<body>
+  <!-- Inline icon sprite: no external assets are needed. -->
+  <svg class="svg-sprite" aria-hidden="true" focusable="false">
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="M5.5 15.5 12 9l6.5 6.5"/></symbol>
+    <symbol id="i-dots" viewBox="0 0 24 24"><circle cx="12" cy="5" r="1.8" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.8" fill="currentColor" stroke="none"/><circle cx="12" cy="19" r="1.8" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-save" viewBox="0 0 24 24"><path d="M4 15.5v3A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5v-3"/><path d="M12 3.5v11"/><path d="m8 10.5 4 4 4-4"/></symbol>
+    <symbol id="i-load" viewBox="0 0 24 24"><path d="M4 15.5v3A1.5 1.5 0 0 0 5.5 20h13a1.5 1.5 0 0 0 1.5-1.5v-3"/><path d="M12 14.5v-11"/><path d="m8 7.5 4-4 4 4"/></symbol>
+    <symbol id="i-volume" viewBox="0 0 24 24"><path d="M4 9.5v5h3.6l4.9 4V5.5l-4.9 4H4z"/><path d="M16 8.8a4.8 4.8 0 0 1 0 6.4"/><path d="M18.6 6.2a8.4 8.4 0 0 1 0 11.6"/></symbol>
+    <symbol id="i-mute" viewBox="0 0 24 24"><path d="M4 9.5v5h3.6l4.9 4V5.5l-4.9 4H4z"/><path d="m16 9 5 6"/><path d="m21 9-5 6"/></symbol>
+    <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.5 12S6 5.8 12 5.8 21.5 12 21.5 12 18 18.2 12 18.2 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/></symbol>
+    <symbol id="i-eye-off" viewBox="0 0 24 24"><path d="M3 3l18 18"/><path d="M10.6 6.1A10 10 0 0 1 12 6c6 0 9.5 6 9.5 6a16.6 16.6 0 0 1-2.7 3.4M6.3 7.6C3.9 9.2 2.5 12 2.5 12s3.5 6 9.5 6c1.5 0 2.9-.4 4.2-1"/><path d="M9.9 9.9a3 3 0 0 0 4.2 4.2"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12"/><path d="m18 6-12 12"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="M7 4.8v14.4L19.5 12 7 4.8z"/></symbol>
+    <symbol id="i-pause" viewBox="0 0 24 24"><path d="M8 5v14"/><path d="M16 5v14"/></symbol>
+    <symbol id="i-reset" viewBox="0 0 24 24"><path d="M4.5 12a7.5 7.5 0 1 0 2.4-5.5L4.5 8.8"/><path d="M4.5 4.5v4.3h4.3"/></symbol>
+    <symbol id="i-camera" viewBox="0 0 24 24"><path d="M3.5 7.5h3.2l1.5-2.2h7.6l1.5 2.2h3.2v11h-17v-11z"/><circle cx="12" cy="13" r="3.4"/></symbol>
+    <symbol id="i-keyboard" viewBox="0 0 24 24"><rect x="2.5" y="6" width="19" height="12" rx="2"/><path d="M6 10h.01M9.5 10h.01M13 10h.01M16.5 10h.01M7 14h10"/></symbol>
+    <symbol id="i-layout" viewBox="0 0 24 24"><path d="M12 3v18M3 12h18"/><path d="m9 6 3-3 3 3M9 18l3 3 3-3M6 9l-3 3 3 3M18 9l3 3-3 3"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4.4l2 2H19a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/></symbol>
+    <symbol id="i-chip" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 2.5V6M15 2.5V6M9 18v3.5M15 18v3.5M2.5 9H6M2.5 15H6M18 9h3.5M18 15h3.5"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6"/><path d="m15.2 15.2 5 5"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></symbol>
+    <symbol id="i-back" viewBox="0 0 24 24"><path d="M14.5 5.5 8 12l6.5 6.5"/></symbol>
+    <symbol id="i-chevron-right" viewBox="0 0 24 24"><path d="m9.5 5.5 6.5 6.5-6.5 6.5"/></symbol>
+    <symbol id="i-rotate" viewBox="0 0 24 24"><rect x="7" y="2.8" width="10" height="18.4" rx="2"/><path d="M10.5 18.2h3"/><path d="M4.2 8.5A8.6 8.6 0 0 0 3.5 12"/><path d="M2 10.5 4.4 8.3l2 2.2"/><path d="M19.8 15.5a8.6 8.6 0 0 0 .7-3.5"/><path d="m22 13.5-2.4 2.2-2-2.2"/></symbol>
+    <symbol id="i-palette" viewBox="0 0 24 24"><path d="M12 3.2a8.8 8.8 0 1 0 0 17.6c1.3 0 2-.9 2-1.9 0-.8-.3-1.2-.3-1.9 0-.9.7-1.6 1.7-1.6h1.8a3.6 3.6 0 0 0 3.6-3.6c0-4.6-3.9-8.6-8.8-8.6z"/><circle cx="7.6" cy="11.2" r="1" fill="currentColor" stroke="none"/><circle cx="10.4" cy="7.4" r="1" fill="currentColor" stroke="none"/><circle cx="14.8" cy="7.6" r="1" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M18.5 5.5l-1.7 1.7M7.2 16.8l-1.7 1.7"/></symbol>
+    <symbol id="i-filter" viewBox="0 0 24 24"><path d="M3.5 6.5h17M3.5 12h17M3.5 17.5h17"/><circle cx="8" cy="6.5" r="2" fill="currentColor" stroke="none"/><circle cx="16" cy="12" r="2" fill="currentColor" stroke="none"/><circle cx="10" cy="17.5" r="2" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-gauge" viewBox="0 0 24 24"><path d="M4 16.5a8 8 0 1 1 16 0"/><path d="m12 14.5 3.6-5"/><circle cx="12" cy="14.8" r="1.3" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l.9 12.5h9.2L17.5 7"/><path d="M10.3 10.5v5.5M13.7 10.5v5.5"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-gamepad" viewBox="0 0 24 24"><path d="M7 8h10a4 4 0 0 1 3.8 5.2l-1.2 3.5a2.2 2.2 0 0 1-3.7.8L14.5 16h-5l-1.4 1.5a2.2 2.2 0 0 1-3.7-.8l-1.2-3.5A4 4 0 0 1 7 8z"/><path d="M8 10.5v3M6.5 12h3"/><circle cx="15.5" cy="11" r=".7" fill="currentColor" stroke="none"/><circle cx="17.5" cy="13" r=".7" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17"/><path d="M12 3.5c2.6 2.4 3.9 5.2 3.9 8.5s-1.3 6.1-3.9 8.5c-2.6-2.4-3.9-5.2-3.9-8.5s1.3-6.1 3.9-8.5z"/></symbol>
+  </svg>
+
+  <div id="app" class="app" data-orientation="portrait">
+    <main id="playfield" class="playfield" aria-label="游戏区域" data-i18n-attr="aria-label:aria.playfield">
+      <section class="game-shell" aria-label="GBA 屏幕" data-i18n-attr="aria-label:aria.gameShell">
+        <div class="screen-bezel">
+          <canvas id="screen" width="480" height="320" aria-label="游戏画面" data-i18n-attr="aria-label:aria.gameCanvas"></canvas>
+          <div id="screenOverlay" class="screen-overlay is-loading" role="status" aria-live="polite">
+            <div class="overlay-mark" aria-hidden="true"><svg class="icon"><use href="#i-gamepad"></use></svg></div>
+            <p id="overlayTitle" class="overlay-title" data-i18n="overlay.preparing.title">正在准备模拟器…</p>
+            <p id="overlayText" class="overlay-text" data-i18n="overlay.preparing.text">首次加载需要读取本地 GBA.js 核心与 BIOS</p>
+            <button id="overlayAction" class="btn btn-primary" type="button" hidden data-i18n="overlay.chooseRom">选择 ROM</button>
+          </div>
+        </div>
+        <div id="frameStrip" class="frame-strip">
+          <span class="strip-notch" aria-hidden="true"></span>
+          <span id="romLabel" class="rom-label">FREE GBA</span>
+          <span id="stripNote" class="strip-note" data-i18n="strip.local">本地运行</span>
+          <span id="fpsBadge" class="strip-fps" hidden title="模拟：每秒实际运行的 GBA 帧数，随倍速变化；画面：每秒真正重绘到屏幕的次数，受“最大帧率”限制" data-i18n-attr="title:fps.tooltip"><span class="strip-fps-row"><span class="strip-fps-label" data-i18n="fps.sim">模拟</span><span id="simFps" class="strip-fps-value">0</span></span><span class="strip-fps-row"><span class="strip-fps-label" data-i18n="fps.drawn">画面</span><span id="drawFps" class="strip-fps-value">0</span></span></span>
+        </div>
+      </section>
+
+      <div id="controls" class="controls" aria-label="虚拟按键" data-i18n-attr="aria-label:aria.controls">
+                <!-- Layout editing guides: shown while #app has .editing-layout (see enterEditMode). -->
+        <div id="editGuides" class="edit-guides" aria-hidden="true" hidden>
+          <i class="guide-line guide-v guide-quarter" style="left:25%"></i>
+          <i class="guide-line guide-v" style="left:50%"></i>
+          <i class="guide-line guide-v guide-quarter" style="left:75%"></i>
+          <i class="guide-line guide-h guide-quarter" style="top:25%"></i>
+          <i class="guide-line guide-h" style="top:50%"></i>
+          <i class="guide-line guide-h guide-quarter" style="top:75%"></i>
+          <i class="guide-frame"></i>
+          <i class="guide-line guide-v guide-live" id="editGuideX" hidden></i>
+          <i class="guide-line guide-h guide-live" id="editGuideY" hidden></i>
+        </div>
+        <div class="ctrl dpad" data-control="dpad" role="group" aria-label="方向键" data-i18n-attr="aria-label:control.dpad">
+          <button class="dpad-key dpad-up" type="button" data-game="UP" aria-label="上" data-i18n-attr="aria-label:aria.up"><svg class="icon"><use href="#i-chevron"></use></svg></button>
+          <button class="dpad-key dpad-right" type="button" data-game="RIGHT" aria-label="右" data-i18n-attr="aria-label:aria.right"><svg class="icon"><use href="#i-chevron"></use></svg></button>
+          <button class="dpad-key dpad-down" type="button" data-game="DOWN" aria-label="下" data-i18n-attr="aria-label:aria.down"><svg class="icon"><use href="#i-chevron"></use></svg></button>
+          <button class="dpad-key dpad-left" type="button" data-game="LEFT" aria-label="左" data-i18n-attr="aria-label:aria.left"><svg class="icon"><use href="#i-chevron"></use></svg></button>
+          <span class="dpad-hub" aria-hidden="true"></span>
+        </div>
+
+        <button class="ctrl round-btn btn-b" type="button" data-control="b" data-game="B" aria-label="B 键" data-i18n-attr="aria-label:control.b"><span>B</span></button>
+        <button class="ctrl round-btn btn-a" type="button" data-control="a" data-game="A" aria-label="A 键" data-i18n-attr="aria-label:control.a"><span>A</span></button>
+        <button class="ctrl pill-btn btn-l" type="button" data-control="l" data-game="L" aria-label="L 键" data-i18n-attr="aria-label:control.l"><span>L</span></button>
+        <button class="ctrl pill-btn btn-r" type="button" data-control="r" data-game="R" aria-label="R 键" data-i18n-attr="aria-label:control.r"><span>R</span></button>
+        <button class="ctrl pill-btn small btn-select" type="button" data-control="select" data-game="SELECT" aria-label="SELECT 键" data-i18n-attr="aria-label:control.select"><span>SELECT</span></button>
+        <button class="ctrl pill-btn small btn-start" type="button" data-control="start" data-game="START" aria-label="START 键" data-i18n-attr="aria-label:control.start"><span>START</span></button>
+
+        <div class="ctrl speed-ctrl" data-control="speed" role="group" aria-label="速度切换" data-i18n-attr="aria-label:control.speed">
+          <button type="button" data-speed="0.25" title="四分之一速（¼×）" aria-label="四分之一速" data-i18n-attr="title:speed.quarterTitle;aria-label:speed.quarter"><span>¼</span></button>
+          <button type="button" data-speed="0.5" title="半速（½×）" aria-label="半速" data-i18n-attr="title:speed.halfTitle;aria-label:speed.half"><span>½</span></button>
+          <button type="button" data-speed="1" title="正常速度（1×）" aria-label="正常速度" data-i18n-attr="title:speed.normalTitle;aria-label:speed.normal"><span>1</span></button>
+          <button type="button" data-speed="2" title="2 倍速" aria-label="2 倍速" data-i18n-attr="title:speed.2x;aria-label:speed.2x"><span>2</span></button>
+          <button type="button" data-speed="4" title="4 倍速" aria-label="4 倍速" data-i18n-attr="title:speed.4x;aria-label:speed.4x"><span>4</span></button>
+        </div>
+
+        <div class="dot-cluster" aria-hidden="true">
+          <span class="dots-row"><i></i><i></i><i></i></span>
+          <span class="dots-row"><i></i><i></i><i></i><i></i></span>
+          <span class="dots-row"><i></i><i></i><i></i></span>
+        </div>
+      </div>
+
+      <div id="editBar" class="edit-bar" role="region" aria-label="布局编辑" data-i18n-attr="aria-label:edit.regionAria" hidden>
+        <div class="edit-bar-info">
+          <span class="edit-kicker" data-i18n="edit.kicker">布局编辑</span>
+          <strong id="editSelectedLabel" data-i18n="edit.dragHint">拖动按键调整位置</strong>
+          <span id="editPosition" class="edit-position" title="按键中心坐标" data-i18n-attr="title:edit.positionTitle" hidden></span>
+        </div>
+        <label class="edit-size" for="editScaleRange">
+          <span data-i18n="edit.size">大小</span>
+          <input id="editScaleRange" type="range" min="60" max="180" step="5" value="100" aria-label="所选按键大小" data-i18n-attr="aria-label:edit.sizeAria">
+          <output id="editScaleValue" for="editScaleRange">100%</output>
+        </label>
+        <div class="edit-actions">
+          <button id="editResetOrientation" class="btn btn-ghost btn-small" type="button" title="将当前方向的按键位置和大小恢复为默认" data-i18n-attr="title:edit.resetTitle"><span class="when-wide" data-i18n="edit.resetWide">重置本方向</span><span class="when-narrow" data-i18n="edit.resetNarrow">重置</span></button>
+          <button id="editDone" class="btn btn-primary btn-small" type="button"><svg class="icon"><use href="#i-check"></use></svg><span data-i18n="edit.done">完成</span></button>
+        </div>
+      </div>
+    </main>
+
+    <nav class="dock" aria-label="快捷工具栏" data-i18n-attr="aria-label:dock.aria">
+      <div class="dock-side dock-left">
+        <button id="menuBtn" class="dock-btn" type="button" aria-label="打开主菜单" title="主菜单" aria-haspopup="dialog" data-i18n-attr="aria-label:dock.menuAria;title:dock.menuTitle"><svg class="icon"><use href="#i-dots"></use></svg></button>
+      </div>
+      <div class="dock-center">
+        <button id="saveBtn" class="dock-btn dock-quick" type="button" aria-label="快速保存（长按打开存档管理）" title="快速保存：每次按下依次写入 1→10 号槽位；长按打开存档管理" data-i18n-attr="aria-label:dock.saveAria;title:dock.saveTitle"><svg class="icon"><use href="#i-save"></use></svg><span class="dock-label" data-i18n="dock.saveLabel">保存</span></button>
+        <button id="loadBtn" class="dock-btn dock-quick" type="button" aria-label="快速读取（长按打开存档管理）" title="快速读取：读取最近一次保存的槽位；长按打开存档管理" data-i18n-attr="aria-label:dock.loadAria;title:dock.loadTitle"><svg class="icon"><use href="#i-load"></use></svg><span class="dock-label" data-i18n="dock.loadLabel">读取</span></button>
+      </div>
+      <div class="dock-side dock-right">
+        <button id="volumeBtn" class="dock-btn" type="button" aria-label="音量" aria-expanded="false" title="音量" data-i18n-attr="aria-label:volume.title;title:volume.title"><svg class="icon"><use id="volumeIconUse" href="#i-volume"></use></svg></button>
+      </div>
+    </nav>
+
+    <div id="volumePopover" class="volume-popover" role="dialog" aria-label="音量调节" data-i18n-attr="aria-label:volume.popoverAria" hidden>
+      <button id="muteBtn" class="volume-mute" type="button" aria-pressed="false" aria-label="静音" title="静音" data-i18n-attr="aria-label:volume.mute;title:volume.mute"><svg class="icon" aria-hidden="true"><use href="#i-mute"></use></svg></button>
+      <div class="volume-track">
+        <input id="quickVolume" type="range" min="0" max="100" step="1" value="80" aria-label="音量" data-i18n-attr="aria-label:volume.sliderAria">
+      </div>
+      <div class="volume-foot"><svg class="icon" aria-hidden="true"><use href="#i-volume"></use></svg><output id="quickVolumeValue" for="quickVolume">80%</output></div>
+    </div>
+
+    <div id="toastRegion" class="toast-region" aria-live="polite" aria-atomic="false"></div>
+
+    <div id="drawer" class="drawer" aria-hidden="true">
+      <div id="drawerBackdrop" class="drawer-backdrop"></div>
+      <aside id="drawerPanel" class="drawer-panel" role="dialog" aria-modal="true" aria-labelledby="drawerTitle" tabindex="-1">
+        <header class="drawer-head">
+          <button id="drawerBack" class="icon-btn" type="button" aria-label="返回上一级菜单" data-i18n-attr="aria-label:drawer.backAria" hidden><svg class="icon"><use href="#i-back"></use></svg></button>
+          <div class="brand">
+            <span class="brand-mark" aria-hidden="true"><svg class="icon"><use id="drawerTitleIcon" href="#i-gamepad"></use></svg></span>
+            <div><h2 id="drawerTitle" data-i18n="view.main.title">主菜单</h2><p id="drawerSubtitle" data-i18n="view.main.subtitle">FreeGBA 控制台</p></div>
+          </div>
+          <button id="drawerClose" class="icon-btn" type="button" aria-label="关闭菜单" data-i18n-attr="aria-label:drawer.closeAria"><svg class="icon"><use href="#i-close"></use></svg></button>
+        </header>
+
+        <div class="drawer-body" id="drawerBody">
+          <!-- ============================== main ============================== -->
+          <section class="menu-view is-active" data-view="main" aria-label="主菜单" data-i18n-attr="aria-label:view.main.title">
+            <nav class="menu-list" aria-label="主菜单" data-i18n-attr="aria-label:view.main.title">
+              <button class="menu-item" type="button" data-menu-go="games">
+                <span class="menu-ico"><svg class="icon"><use href="#i-folder"></use></svg></span>
+                <span class="menu-text"><strong data-i18n="menu.games.title">载入游戏</strong><small id="menuGameHint" data-i18n="menu.games.hint">选择 rom 文件夹或本地 ROM</small></span>
+                <svg class="icon menu-arrow"><use href="#i-chevron-right"></use></svg>
+              </button>
+              <button class="menu-item" type="button" id="menuRestart">
+                <span class="menu-ico"><svg class="icon"><use href="#i-reset"></use></svg></span>
+                <span class="menu-text"><strong data-i18n="menu.restart.title">重启游戏</strong><small data-i18n="menu.restart.hint">从头开始当前游戏</small></span>
+              </button>
+              <button class="menu-item" type="button" id="menuOrientation">
+                <span class="menu-ico"><svg class="icon"><use href="#i-rotate"></use></svg></span>
+                <span class="menu-text"><strong data-i18n="menu.orientation.title">屏幕方向</strong><small data-i18n="menu.orientation.hint">点一下切换：跟随屏幕 → 竖屏 → 横屏</small></span>
+                <span id="menuOrientationValue" class="menu-value" data-i18n="orient.auto">跟随屏幕</span>
+              </button>
+              <button class="menu-item" type="button" id="menuPause">
+                <span class="menu-ico"><svg class="icon"><use id="menuPauseIcon" href="#i-pause"></use></svg></span>
+                <span class="menu-text"><strong id="menuPauseText" data-i18n="menu.pause.title">暂停游戏</strong><small id="menuPauseHint" data-i18n="menu.pause.hint">暂停后画面与声音都会停下</small></span>
+              </button>
+              <button class="menu-item" type="button" data-menu-go="saves">
+                <span class="menu-ico"><svg class="icon"><use href="#i-save"></use></svg></span>
+                <span class="menu-text"><strong data-i18n="menu.saves.title">存档管理</strong><small id="menuSaveHint" data-i18n="menu.saves.hint">10 个存档槽 · 每个游戏独立</small></span>
+                <svg class="icon menu-arrow"><use href="#i-chevron-right"></use></svg>
+              </button>
+              <button class="menu-item" type="button" data-menu-go="cheats">
+                <span class="menu-ico"><svg class="icon"><use href="#i-chip"></use></svg></span>
+                <span class="menu-text"><strong data-i18n="menu.cheats.title">金手指</strong><small id="menuCheatHint">CodeBreaker / GameShark / PAR v3 / RAW</small></span>
+                <svg class="icon menu-arrow"><use href="#i-chevron-right"></use></svg>
+              </button>
+              <button class="menu-item" type="button" data-menu-go="skin">
+                <span class="menu-ico"><svg class="icon"><use href="#i-palette"></use></svg></span>
+                <span class="menu-text"><strong data-i18n="menu.skin.title">皮肤设置</strong><small data-i18n="menu.skin.hint">背景皮肤、按键颜色、按键文字颜色</small></span>
+                <svg class="icon menu-arrow"><use href="#i-chevron-right"></use></svg>
+              </button>
+              <button class="menu-item" type="button" data-menu-go="system">
+                <span class="menu-ico"><svg class="icon"><use href="#i-settings"></use></svg></span>
+                <span class="menu-text"><strong data-i18n="menu.system.title">系统设置</strong><small data-i18n="menu.system.hint">屏幕方向、按键与键盘映射、滤镜、声音</small></span>
+                <svg class="icon menu-arrow"><use href="#i-chevron-right"></use></svg>
+              </button>
+            </nav>
+            <p class="menu-foot" data-i18n="menu.foot">FreeGBA · 纯本地运行，ROM 与存档不会上传到服务器</p>
+          </section>
+
+          <!-- ============================== games ============================== -->
+          <section class="menu-view" data-view="games" aria-label="载入游戏" data-i18n-attr="aria-label:view.games.title" hidden>
+            <section class="panel" aria-labelledby="romHeading">
+              <div class="panel-head"><h3 id="romHeading"><svg class="icon"><use href="#i-folder"></use></svg><span data-i18n="games.rom.heading">游戏 ROM</span></h3></div>
+              <div class="rom-picker">
+                <select id="romSelect" aria-label="选择 rom 文件夹中的游戏" data-i18n-attr="aria-label:games.rom.selectAria"><option value="" data-i18n="games.scanning">正在扫描 rom 文件夹…</option></select>
+                <button id="loadSelectedBtn" class="btn btn-primary btn-small" type="button" data-i18n="games.rom.load">加载</button>
+              </div>
+              <p id="romMeta" class="hint" data-i18n="games.rom.meta">支持 .gba / .zip 文件；也可以直接从电脑选择或拖入 ROM，ZIP 会自动解压出其中的游戏。</p>
+              <div class="row-actions">
+                <button id="openRomBtn" class="btn btn-soft btn-small" type="button"><svg class="icon"><use href="#i-folder"></use></svg><span data-i18n="games.rom.open">打开本地 ROM</span></button>
+                <button id="scanRomsBtn" class="btn btn-soft btn-small" type="button" data-i18n="games.rom.rescan">重新扫描 rom 文件夹</button>
+              </div>
+              <label class="switch-row compact"><span><strong data-i18n="games.auto.title">打开页面时自动载入</strong><small data-i18n="games.auto.hint">自动载入上次玩的游戏</small></span><input id="autoLoadToggle" class="switch-input" type="checkbox"><span class="switch-ui" aria-hidden="true"></span></label>
+            </section>
+            <section class="panel">
+              <div class="panel-head"><h3><svg class="icon"><use href="#i-gamepad"></use></svg><span data-i18n="games.current.heading">当前游戏</span></h3><span id="runStateBadge" class="badge" data-i18n="run.none">未载入</span></div>
+              <details class="hint-fold">
+                <summary data-i18n="common.note">说明</summary>
+                <p class="hint" data-i18n="games.current.note">载入新游戏不会删除旧游戏的存档槽——每个游戏各自拥有 10 个即时存档槽和独立的金手指列表。</p>
+              </details>
+              <button class="btn btn-soft btn-block" type="button" data-menu-go="saves"><svg class="icon"><use href="#i-save"></use></svg><span data-i18n="games.current.openSaves">打开当前游戏的存档管理</span></button>
+            </section>
+          </section>
+
+          <!-- ============================== saves ============================== -->
+          <section class="menu-view" data-view="saves" aria-label="存档管理" data-i18n-attr="aria-label:view.saves.title" hidden>
+            <section class="panel" aria-labelledby="savesHeading">
+              <div class="panel-head"><h3 id="savesHeading"><svg class="icon"><use href="#i-save"></use></svg><span data-i18n="saves.heading">存档管理</span></h3><span id="savesLastBadge" class="badge" data-i18n="saves.lastNone">最近：—</span></div>
+              <p id="savesGameName" class="hint" data-i18n="saves.gameNone">当前游戏：未载入</p>
+              <details class="hint-fold">
+                <summary data-i18n="common.note">说明</summary>
+                <p class="hint" data-i18n="saves.note">每个游戏有 10 个独立槽位。点槽位里的“保存”写入当前进度并生成 240×160 原始像素封面，点“读取”回到该时刻。底部快速保存按 1→2→…→10→1 循环写入，快速读取默认读取最近保存的槽位；长按底部保存/读取按钮可直接打开本页。</p>
+              </details>
+            </section>
+            <div id="saveSlots" class="slot-list" aria-live="polite"></div>
+            <section class="panel" aria-labelledby="batteryHeading">
+              <div class="panel-head"><h3 id="batteryHeading"><svg class="icon"><use href="#i-folder"></use></svg><span data-i18n="saves.batteryHeading">电池存档（.sav）</span></h3></div>
+              <details class="hint-fold">
+                <summary data-i18n="common.note">说明</summary>
+                <p class="hint" data-i18n="saves.batteryNote">游戏内自带的“存档”功能会自动保存在浏览器中；导出的 .sav 可用于备份或换设备，与上面 10 个即时存档槽互不影响。</p>
+              </details>
+              <div class="row-actions">
+                <button id="exportSaveBtn" class="btn btn-soft btn-small" type="button"><svg class="icon"><use href="#i-save"></use></svg><span data-i18n="saves.export">导出 .sav</span></button>
+                <button id="importSaveBtn" class="btn btn-soft btn-small" type="button"><svg class="icon"><use href="#i-load"></use></svg><span data-i18n="saves.import">导入 .sav</span></button>
+              </div>
+            </section>
+          </section>
+
+          <!-- ============================== cheats ============================== -->
+          <section class="menu-view" data-view="cheats" aria-label="金手指与内存" data-i18n-attr="aria-label:view.cheats.aria" hidden>
+            <div class="cheat-tabs" role="tablist" aria-label="金手指与内存" data-i18n-attr="aria-label:cheats.tabsAria">
+              <button id="cheatTabCheats" class="cheat-tab is-active" type="button" role="tab" data-cheat-tab="cheats" aria-selected="true" aria-controls="cheatPanelCheats" data-i18n="cheats.tab.cheats">金手指</button>
+              <button id="cheatTabMemory" class="cheat-tab" type="button" role="tab" data-cheat-tab="memory" aria-selected="false" aria-controls="cheatPanelMemory" tabindex="-1" data-i18n="cheats.tab.memory">内存</button>
+            </div>
+            <div id="cheatPanelCheats" class="cheat-tab-panel" role="tabpanel" data-cheat-panel="cheats" aria-labelledby="cheatTabCheats">
+            <section class="panel" aria-labelledby="cheatsHeading">
+              <div class="panel-head"><h3 id="cheatsHeading"><svg class="icon"><use href="#i-chip"></use></svg><span data-i18n="cheats.heading">金手指</span></h3><span id="cheatCountBadge" class="badge" data-i18n="cheats.count.zero">0 条</span></div>
+              <details class="cheat-guide">
+                <summary data-i18n="cheats.guide.summary">格式说明与示例（点击展开）</summary>
+                <p class="hint" data-i18n-html="cheats.guide.intro">金手指按游戏单独保存，开启后会在每一帧按当前内存值重新执行（写入、相加、填充、条件判断和按键门控）。粘贴现成的代码即可，格式会自动识别：</p>
+                <ul class="cheat-help">
+                <li data-i18n-html="cheats.guide.li1"><strong>CodeBreaker</strong>：8 位地址 + 4 位数值（也可补零成 8 位），支持普通码和 <code>9</code> 开头的加密码。例如 <code>82005274 0044</code> 是 16 位写入，<code>32000130 0000007F</code> 是 8 位写入。</li>
+                <li data-i18n-html="cheats.guide.li2"><strong>GameShark / Action Replay v1/v2</strong>：加密或未加密。未加密的例如 <code>12000110 0000BEEF</code> 是 16 位写入，<code>22000120 12345678</code> 是 32 位写入，<code>02000100 00000063</code> 是 8 位写入。</li>
+                <li data-i18n-html="cheats.guide.li3"><strong>PAR v3</strong>：加密或未加密，支持写入、填充、间接写入、相加、滑行和条件码。例如 <code>06C3D04B A7C35638</code> 解密后是向 030022C4 写入 32 位数值 08124691；<code>D600F8D4 5067F0E4</code> 解密后是“当 [0203A14B] 等于 02 时执行下一行”。</li>
+                <li data-i18n-html="cheats.guide.li4"><strong>RAW 地址:数值</strong>：例如 <code>02000100:5A</code>；数值 2 位是 8 位写入、4 位是 16 位、8 位是 32 位。</li>
+                <li data-i18n-html="cheats.guide.li5">只支持 EWRAM（02xxxxxx）与 IRAM（03xxxxxx）。更换加密种子（<code>DEADFACE</code>）、ROM 补丁码、Action Replay / PAR 的设备按键码、PAR 的 I/O 写入暂不支持，遇到时会给出具体提示。</li>
+                </ul>
+              </details>
+              <label class="field" for="cheatName"><span class="field-label" data-i18n="cheats.name.label">名称（可选）</span><input id="cheatName" class="text-input" type="text" maxlength="40" placeholder="例如：金钱最大" autocomplete="off" data-i18n-attr="placeholder:cheats.name.placeholder"></label>
+              <label class="field" for="cheatCode"><span class="field-label" data-i18n="cheats.code.label">金手指代码</span><textarea id="cheatCode" class="text-input cheat-code" rows="3" spellcheck="false" placeholder="例如：82005274 0044 或 02000100:5A" autocomplete="off" data-i18n-attr="placeholder:cheats.code.placeholder"></textarea></label>
+              <p id="cheatError" class="hint cheat-error" role="alert" hidden></p>
+              <button id="cheatAddBtn" class="btn btn-primary btn-block" type="button"><svg class="icon"><use href="#i-plus"></use></svg><span data-i18n="cheats.add">添加金手指</span></button>
+            </section>
+            <div id="cheatList" class="cheat-list" aria-live="polite"></div>
+            </div>
+            <div id="cheatPanelMemory" class="cheat-tab-panel" role="tabpanel" data-cheat-panel="memory" aria-labelledby="cheatTabMemory" hidden>
+            <section class="panel" aria-labelledby="memHeading">
+              <div class="panel-head"><h3 id="memHeading"><svg class="icon"><use href="#i-search"></use></svg><span data-i18n="mem.heading">内存搜索、修改与锁定</span></h3><span id="memSearchBadge" class="badge" data-i18n="mem.badge.none">未载入游戏</span></div>
+              <details class="hint-fold">
+                <summary data-i18n="common.note">说明</summary>
+                <p class="hint" data-i18n="mem.note">在内存里搜索数值，找到地址后可以直接修改、锁定（每帧写回），或加入观察列表继续编辑和观察。数值支持 16 / 10 / 2 进制输入（在搜索框左侧切换），地址始终用十六进制；观察列表按游戏单独保存。</p>
+              </details>
+              <div class="mem-pair">
+                <select id="memWidth" class="mem-select" aria-label="数值位宽" data-i18n-attr="aria-label:mem.widthAria">
+                  <option value="1" data-i18n="mem.width.8">8 位（1 字节）</option>
+                  <option value="2" selected data-i18n="mem.width.16">16 位（2 字节）</option>
+                  <option value="4" data-i18n="mem.width.32">32 位（4 字节）</option>
+                </select>
+                <select id="memFilter" class="mem-select" aria-label="搜索条件" data-i18n-attr="aria-label:mem.filterAria">
+                  <option value="eq" selected data-i18n="mem.filter.eq">等于</option>
+                  <option value="ne" data-i18n="mem.filter.ne">不等于</option>
+                  <option value="gt" data-i18n="mem.filter.gt">大于</option>
+                  <option value="lt" data-i18n="mem.filter.lt">小于</option>
+                  <option value="inc" data-i18n="mem.filter.inc">变大（对比上次）</option>
+                  <option value="dec" data-i18n="mem.filter.dec">变小（对比上次）</option>
+                  <option value="chg" data-i18n="mem.filter.chg">变化（对比上次）</option>
+                </select>
+              </div>
+              <div class="mem-pair mem-search-row">
+                <select id="memRadix" class="mem-select mem-radix" aria-label="数值进制（16 / 10 / 2 进制）" data-i18n-attr="aria-label:mem.radixAria">
+                  <option value="16" selected data-i18n="mem.radix.16">16 进制</option>
+                  <option value="10" data-i18n="mem.radix.10">10 进制</option>
+                  <option value="2" data-i18n="mem.radix.2">2 进制</option>
+                </select>
+                <input id="memValue" class="text-input mem-value" type="text" maxlength="10" spellcheck="false" autocomplete="off" placeholder="十六进制 03E7" aria-label="要搜索的数值" data-i18n-attr="placeholder:mem.placeholder.hex;aria-label:mem.valueAria">
+              </div>
+              <div class="mem-actions">
+                <button id="memSearchBtn" class="btn btn-primary btn-small" type="button" data-i18n="mem.search">搜索</button>
+                <button id="memResetBtn" class="btn btn-soft btn-small" type="button" data-i18n="mem.reset">重新开始</button>
+              </div>
+              <p id="memSearchError" class="hint cheat-error" role="alert" hidden></p>
+              <p id="memSearchInfo" class="hint"></p>
+              <div id="memResults" class="mem-list" aria-live="polite"></div>
+              <div class="subhead"><h4><svg class="icon"><use href="#i-lock"></use></svg><span data-i18n="mem.watch.heading">观察与锁定列表</span></h4><span id="memWatchCount" class="badge" data-i18n="mem.watch.count.zero">0 项</span></div>
+              <div id="memWatchList" class="mem-list" aria-live="polite"></div>
+              <div class="mem-add">
+                <input id="memAddAddr" class="text-input mem-addr-input" type="text" maxlength="10" spellcheck="false" autocomplete="off" placeholder="地址，例如 02001234" aria-label="要添加的内存地址（十六进制）" data-i18n-attr="placeholder:mem.addAddrPlaceholder;aria-label:mem.addAddrAria">
+                <select id="memAddSize" class="mem-select mem-add-size" aria-label="位宽" data-i18n-attr="aria-label:mem.addSizeAria">
+                  <option value="1" data-i18n="mem.size.8">8 位</option>
+                  <option value="2" selected data-i18n="mem.size.16">16 位</option>
+                  <option value="4" data-i18n="mem.size.32">32 位</option>
+                </select>
+                <button id="memAddBtn" class="btn btn-soft btn-small" type="button" data-i18n="mem.add">加到列表</button>
+              </div>
+              <details class="hint-fold">
+                <summary data-i18n="common.note">说明</summary>
+                <p class="hint" data-i18n="mem.tips">小技巧：先搜到大致数值（例如满血 03E7），回到游戏让数值变化后再选“变大 / 变小 / 变化”点搜索，就能把结果缩小到几个地址。修改只写一次；锁定会每帧写回，可在下方列表里随时改数值或取消。</p>
+              </details>
+              <details class="hint-fold">
+                <summary data-i18n="common.note">说明</summary>
+                <p class="hint" data-i18n="mem.radixNote">进制说明：16 进制可填 03E7 或 0x03E7；10 进制可填 999；2 进制只能填 0 和 1（例如 1111100111）。切换进制后，搜索结果和观察列表里的“当前”值及输入框都会按所选进制显示和编辑。搜索范围仅限 EWRAM（02000000–0203FFFF）与 IRAM（03000000–03007FFF），最多显示前 60 个结果、保存 100 项观察。</p>
+              </details>
+            </section>
+            </div>
+          </section>
+
+          <!-- ============================== skin ============================== -->
+          <section class="menu-view" data-view="skin" aria-label="皮肤设置" data-i18n-attr="aria-label:view.skin.title" hidden>
+            <section class="panel" aria-labelledby="skinBgHeading">
+              <div class="panel-head"><h3 id="skinBgHeading"><svg class="icon"><use href="#i-palette"></use></svg><span data-i18n="skin.bg.heading">背景皮肤</span></h3></div>
+              <div id="skinPresets" class="skin-presets" role="group" aria-label="背景皮肤预设" data-i18n-attr="aria-label:skin.presetsAria"></div>
+              <label class="skin-color-row" for="skinBgColor"><span><strong data-i18n="skin.bg.title">自定义背景颜色</strong><small data-i18n="skin.bg.hint">机身背景会按这个颜色重新着色</small></span><input id="skinBgColor" type="color" value="#1468cf" aria-label="背景颜色" data-i18n-attr="aria-label:skin.bg.aria"></label>
+            </section>
+            <section class="panel" aria-labelledby="skinButtonHeading">
+              <div class="panel-head"><h3 id="skinButtonHeading"><svg class="icon"><use href="#i-layout"></use></svg><span data-i18n="skin.btnColor.heading">按键与文字颜色</span></h3></div>
+              <label class="skin-color-row" for="skinButtonColor"><span><strong data-i18n="skin.btn.title">按键颜色</strong><small data-i18n="skin.btn.hint">方向键、A/B、L/R、SELECT/START 的底色</small></span><input id="skinButtonColor" type="color" value="#e9f0f9" aria-label="按键颜色" data-i18n-attr="aria-label:skin.btn.aria"></label>
+              <label class="skin-color-row" for="skinButtonTextColor"><span><strong data-i18n="skin.btnText.title">按键文字颜色</strong><small data-i18n="skin.btnText.hint">A、B、L、R 等字母与方向箭头</small></span><input id="skinButtonTextColor" type="color" value="#5e6d84" aria-label="按键文字颜色" data-i18n-attr="aria-label:skin.btnText.aria"></label>
+            </section>
+            <section class="panel skin-preview-panel" aria-label="皮肤预览" data-i18n-attr="aria-label:skin.preview.aria">
+              <div class="panel-head"><h3 data-i18n="skin.preview.heading">效果预览</h3></div>
+              <div class="skin-preview" aria-hidden="true">
+                <span class="preview-dpad" data-i18n="skin.preview.dpad">方向键</span>
+                <span class="preview-round">A</span>
+                <span class="preview-pill">START</span>
+              </div>
+            </section>
+            <button id="skinResetBtn" class="btn btn-soft btn-block" type="button"><svg class="icon"><use href="#i-reset"></use></svg><span data-i18n="skin.reset">恢复默认皮肤</span></button>
+          </section>
+
+          <!-- ============================== system ============================== -->
+          <section class="menu-view" data-view="system" aria-label="系统设置" data-i18n-attr="aria-label:view.system.title" hidden>
+            <section class="panel" aria-labelledby="languageHeading">
+              <div class="panel-head"><h3 id="languageHeading"><svg class="icon"><use href="#i-globe"></use></svg><span data-i18n="system.language.heading">语言</span></h3></div>
+              <div class="lang-row">
+                <label class="lang-label" for="languageSelect" data-i18n="system.language.label">界面语言</label>
+                <select id="languageSelect" class="mem-select lang-select" aria-label="界面语言" data-i18n-attr="aria-label:system.language.label"></select>
+              </div>
+              <details class="hint-fold">
+                <summary data-i18n="common.note">说明</summary>
+                <p class="hint" data-i18n="system.language.hint">界面文字来自 lang 文件夹里的语言文件（zh-cn.js、en.js 等）。切换后立即生效，并会记住你的选择；也可以在网址后加 ?lang=en 临时指定。</p>
+              </details>
+            </section>
+
+            <section class="panel" aria-labelledby="orientHeading">
+              <div class="panel-head"><h3 id="orientHeading"><svg class="icon"><use href="#i-rotate"></use></svg><span data-i18n="system.orient.heading">屏幕方向</span></h3></div>
+              <div class="segmented" id="orientationControl" role="group" aria-label="屏幕方向" data-i18n-attr="aria-label:system.orient.aria">
+                <button type="button" data-orientation="auto" data-i18n="orient.auto">跟随屏幕</button>
+                <button type="button" data-orientation="portrait" data-i18n="orient.portrait">竖屏</button>
+                <button type="button" data-orientation="landscape" data-i18n="orient.landscape">横屏</button>
+              </div>
+              <details class="hint-fold">
+                <summary data-i18n="common.note">说明</summary>
+                <p class="hint" data-i18n="system.orient.note">横屏、竖屏各保存一套按键位置；切换方向不会互相覆盖。</p>
+              </details>
+            </section>
+
+            <section class="panel" aria-labelledby="controlsHeading">
+              <div class="panel-head"><h3 id="controlsHeading"><svg class="icon"><use href="#i-layout"></use></svg><span data-i18n="system.controls.heading">按键设置</span></h3></div>
+              <label class="switch-row compact"><span><strong data-i18n="system.controls.show.title">显示虚拟按键</strong><small data-i18n="system.controls.show.hint">关闭后只保留底部工具栏，键盘仍然可用</small></span><input id="controlsToggle" class="switch-input" type="checkbox"><span class="switch-ui" aria-hidden="true"></span></label>
+              <button id="editLayoutBtn" class="btn btn-soft btn-block" type="button"><svg class="icon"><use href="#i-layout"></use></svg><span data-i18n="system.controls.edit">调整按键位置与大小</span></button>
+              <div class="subhead"><h4><svg class="icon"><use href="#i-eye"></use></svg><span data-i18n="system.opacity.heading">按键透明度</span></h4><button id="buttonOpacityReset" class="link-btn" type="button" data-i18n="system.opacity.resetAll">全部恢复 100%</button></div>
+              <label class="range-row" for="buttonOpacityRange"><span data-i18n="system.opacity.global">全局</span><input id="buttonOpacityRange" type="range" min="0" max="100" step="1" value="100"><output id="buttonOpacityValue" for="buttonOpacityRange">100%</output></label>
+              <details class="hint-fold">
+                <summary data-i18n="common.note">说明</summary>
+                <p class="hint" data-i18n="system.opacity.note">拖动“全局”会同时调整所有虚拟按键；下面每个按键也可以单独设置，之后仍会各自保留。越往左越透明，越往右越清晰（编辑按键位置时会临时保持至少 55% 可见）。</p>
+              </details>
+              <div id="buttonOpacityList" class="opacity-list"></div>
+              <div class="subhead"><h4><svg class="icon"><use href="#i-keyboard"></use></svg><span data-i18n="system.keys.heading">键盘映射</span></h4><button id="resetKeysBtn" class="link-btn" type="button" data-i18n="system.keys.reset">恢复默认</button></div>
+              <label class="switch-row compact"><span><strong data-i18n="system.keys.enable.title">启用键盘控制</strong><small data-i18n="system.keys.enable.hint">点击右侧按键后，按下新的键盘按键即可修改</small></span><input id="keyboardToggle" class="switch-input" type="checkbox"><span class="switch-ui" aria-hidden="true"></span></label>
+              <div id="keymapList" class="keymap-list"></div>
+              <details class="hint-fold">
+                <summary data-i18n="common.note">说明</summary>
+                <p class="hint" data-i18n="system.keys.note">映射按物理按键记录，不受输入法或大小写影响。点 × 可清除单个映射。</p>
+              </details>
+            </section>
+
+            <section class="panel" aria-labelledby="fpsHeading">
+              <div class="panel-head"><h3 id="fpsHeading"><svg class="icon"><use href="#i-gauge"></use></svg><span data-i18n="system.fps.heading">帧率</span></h3><span id="maxFpsBadge" class="badge">最高 60 FPS</span></div>
+              <label class="switch-row compact"><span><strong data-i18n="system.fps.show.title">显示帧率</strong><small data-i18n="system.fps.show.hint">默认开启：在游戏画面下方的标题栏右侧显示“模拟”（每秒运行的 GBA 帧数，随倍速变化）和“画面”（每秒实际重绘到屏幕的次数，受下方“最大帧率”限制）</small></span><input id="showFpsToggle" class="switch-input" type="checkbox" checked><span class="switch-ui" aria-hidden="true"></span></label>
+              <div class="subhead"><h4><svg class="icon"><use href="#i-gauge"></use></svg><span data-i18n="system.fps.max.heading">最大帧率</span></h4></div>
+              <div class="segmented" id="maxFpsControl" role="group" aria-label="最大帧率" data-i18n-attr="aria-label:system.fps.max.aria">
+                <button type="button" data-max-fps="60">60 FPS</button>
+                <button type="button" data-max-fps="90">90 FPS</button>
+                <button type="button" data-max-fps="120">120 FPS</button>
+              </div>
+              <details class="hint-fold">
+                <summary data-i18n="common.note">说明</summary>
+                <p class="hint" data-i18n="system.fps.note">标题栏右侧的“画面”数就是受这里限制的每秒重绘次数，默认最多 60 次：2×/4× 时多模拟出来的帧会直接抽掉、只显示最后一帧，所以它只影响画面重绘，不影响游戏速度（“模拟”数照常随倍速上升）；屏幕刷新率低于这个值时以屏幕为准。</p>
+              </details>
+            </section>
+
+            <section class="panel" aria-labelledby="filterHeading">
+              <div class="panel-head"><h3 id="filterHeading"><svg class="icon"><use href="#i-filter"></use></svg><span data-i18n="system.filter.heading">滤镜设置</span></h3></div>
+              <label class="switch-row compact"><span><strong data-i18n="system.filter.smooth.title">平滑滤镜</strong><small data-i18n="system.filter.smooth.hint">默认开启，画面更柔和；关闭后保留清晰的像素风</small></span><input id="smoothingToggle" class="switch-input" type="checkbox"><span class="switch-ui" aria-hidden="true"></span></label>
+            </section>
+
+            <section class="panel" aria-labelledby="audioHeading">
+              <div class="panel-head"><h3 id="audioHeading"><svg class="icon"><use href="#i-volume"></use></svg><span data-i18n="system.audio.heading">声音与速度</span></h3><span id="speedSummary" class="badge">1×</span></div>
+              <label class="switch-row compact"><span><strong data-i18n="system.audio.enable.title">开启声音</strong><small data-i18n="system.audio.enable.hint">浏览器要求先点击或触摸页面一次才能播放；变速时声音会跟着变快或变慢、音调也会变化</small></span><input id="soundToggle" class="switch-input" type="checkbox"><span class="switch-ui" aria-hidden="true"></span></label>
+              <label class="range-row" for="volumeRange"><span data-i18n="system.audio.volume">音量</span><input id="volumeRange" type="range" min="0" max="100" step="1" value="80"><output id="volumeValue" for="volumeRange">80%</output></label>
+            </section>
+
+            <section class="panel about-panel" aria-labelledby="aboutHeading">
+              <div class="panel-head"><h3 id="aboutHeading" data-i18n="system.about.heading">其他</h3></div>
+              <button id="screenshotBtn" class="btn btn-soft btn-block" type="button"><svg class="icon"><use href="#i-camera"></use></svg><span data-i18n="system.about.screenshot">保存截图（3× PNG）</span></button>
+              <details class="hint-fold">
+                <summary data-i18n="common.note">说明</summary>
+                <p class="about-text" data-i18n-html="system.about.note">模拟核心来自开源项目 <strong>GBA.js</strong>（Jeffrey Pfau，BSD-2-Clause 许可）。本页面只负责本地界面、按键、存档槽与映射；ROM 和存档不会上传到服务器。</p>
+              </details>
+              <p class="about-meta" data-i18n="system.about.meta">FreeGBA · 纯本地静态站点</p>
+            </section>
+          </section>
+        </div>
+      </aside>
+    </div>
+
+    <input id="romInput" type="file" accept=".gba,.agb,.bin,.zip" hidden>
+    <input id="saveInput" type="file" accept=".sav,.bin,.srm" hidden>
+  </div>
+
+  <!-- GBA.js core (BSD-2-Clause), vendored locally so the emulator works offline. -->
+  <script src="vendor/gbajs/js/util.js?v=1.0.1"></script>
+  <script src="vendor/gbajs/js/core.js?v=1.0.1"></script>
+  <script src="vendor/gbajs/js/arm.js?v=1.0.1"></script>
+  <script src="vendor/gbajs/js/thumb.js?v=1.0.1"></script>
+  <script src="vendor/gbajs/js/mmu.js?v=1.0.1"></script>
+  <script src="vendor/gbajs/js/io.js?v=1.0.1"></script>
+  <script src="vendor/gbajs/js/audio.js?v=1.0.1"></script>
+  <script src="vendor/gbajs/js/video.js?v=1.0.1"></script>
+  <script src="vendor/gbajs/js/video/proxy.js?v=1.0.1"></script>
+  <script src="vendor/gbajs/js/video/software.js?v=1.0.1"></script>
+  <script src="vendor/gbajs/js/irq.js?v=1.0.1"></script>
+  <script src="vendor/gbajs/js/keypad.js?v=1.0.1"></script>
+  <script src="vendor/gbajs/js/savedata.js?v=1.0.1"></script>
+  <script src="vendor/gbajs/js/gpio.js?v=1.0.1"></script>
+  <script src="vendor/gbajs/js/sio.js?v=1.0.1"></script>
+  <script src="vendor/gbajs/js/gba.js?v=1.0.1"></script>
+  <script src="js/config.js?v=1.0.1"></script>
+  <!-- Language files: each one registers itself on window.FreeGBALangs; add new languages here before js/i18n.js. -->
+  <script src="lang/zh-cn.js?v=1.0.1"></script>
+  <script src="lang/en.js?v=1.0.1"></script>
+  <script src="js/i18n.js?v=1.0.1"></script>
+  <script src="js/bios.js?v=1.0.1"></script>
+  <script src="js/app.js?v=1.0.1"></script>
+</body>
+</html>

@@ -1,0 +1,9 @@
+{
+  "name": "freegba",
+  "version": "1.0.1",
+  "private": true,
+  "description": "Local browser GBA emulator with custom touch layout and keyboard mapping, built on GBA.js.",
+  "scripts": {
+    "start": "node server.js"
+  }
+}
