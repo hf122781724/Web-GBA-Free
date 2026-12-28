@@ -31,19 +31,19 @@
 
 | 📱 竖屏（手机） | 🖥️ 横屏（桌面 / 平板） |
 | :---: | :---: |
-| <a href="https://raw.githubusercontent.com/hf122781724/Web-GBA-Free/refs/heads/main/img/1.png"><img src="https://raw.githubusercontent.com/hf122781724/Web-GBA-Free/refs/heads/main/img/1.png" width="250" alt="竖屏手机布局：游戏画面上方，依次是 L、速度胶囊、R，十字键与 B/A，SELECT/START 和底部工具栏"></a> | <a href="https://raw.githubusercontent.com/hf122781724/Web-GBA-Free/refs/heads/main/img/2.png"><img src="https://raw.githubusercontent.com/hf122781724/Web-GBA-Free/refs/heads/main/img/2.png" width="480" alt="横屏桌面布局：游戏画面居中放大，触屏按键分布在左右两侧，底部是工具栏"></a> |
+| <a href="https://hf122781724.github.io/Web-GBA-Free/img/1.png"><img src="https://hf122781724.github.io/Web-GBA-Free/img/1.png" width="250" alt="竖屏手机布局：游戏画面上方，依次是 L、速度胶囊、R，十字键与 B/A，SELECT/START 和底部工具栏"></a> | <a href="https://hf122781724.github.io/Web-GBA-Free/img/2.png"><img src="https://hf122781724.github.io/Web-GBA-Free/img/2.png" width="480" alt="横屏桌面布局：游戏画面居中放大，触屏按键分布在左右两侧，底部是工具栏"></a> |
 | 画面上方，第一排 `L` · 速度胶囊 `¼ ½ 1 2 4` · `R`，中间左侧十字键、右侧 `B` `A`，下方 `SELECT` `START`，底部工具栏常驻 | 画面按可用高度居中放大，触屏按键放在两侧空位里不挡游戏；标题栏实时显示“模拟 / 画面”两行帧率 |
 
 ### 🧭 主菜单与设置页
 
 | ⋮ 主菜单 | 🎨 皮肤设置 |
 | :---: | :---: |
-| <a href="https://raw.githubusercontent.com/hf122781724/Web-GBA-Free/refs/heads/main/img/3.png"><img src="https://raw.githubusercontent.com/hf122781724/Web-GBA-Free/refs/heads/main/img/3.png" width="230" alt="主菜单抽屉：载入游戏、重启游戏、屏幕方向、暂停游戏、存档管理、金手指、皮肤设置、系统设置"></a> | <a href="https://raw.githubusercontent.com/hf122781724/Web-GBA-Free/refs/heads/main/img/4.png"><img src="https://raw.githubusercontent.com/hf122781724/Web-GBA-Free/refs/heads/main/img/4.png" width="230" alt="皮肤设置页：6 套预设配色，背景色、按键色、按键文字色三种自定义颜色和效果预览"></a> |
+| <a href="https://hf122781724.github.io/Web-GBA-Free/img/3.png"><img src="https://hf122781724.github.io/Web-GBA-Free/img/3.png" width="230" alt="主菜单抽屉：载入游戏、重启游戏、屏幕方向、暂停游戏、存档管理、金手指、皮肤设置、系统设置"></a> | <a href="https://hf122781724.github.io/Web-GBA-Free/img/4.png"><img src="https://hf122781724.github.io/Web-GBA-Free/img/4.png" width="230" alt="皮肤设置页：6 套预设配色，背景色、按键色、按键文字色三种自定义颜色和效果预览"></a> |
 | 8 个页面一屏直达，每项下方还会显示当前游戏、最近存档槽位、金手指数量等摘要 | 6 套预设（经典蓝、午夜黑、樱花粉、薄荷绿、落日橙、暮光紫）+ 三种自定义颜色 + 实时预览 |
 
 | 💾 存档管理 | 🧪 金手指 · 内存 |
 | :---: | :---: |
-| <a href="https://raw.githubusercontent.com/hf122781724/Web-GBA-Free/refs/heads/main/img/5.png"><img src="https://raw.githubusercontent.com/hf122781724/Web-GBA-Free/refs/heads/main/img/5.png" width="230" alt="存档管理页：槽位 01、02 带游戏封面，02 标记为最近，可保存或读取；其余槽位为空"></a> | <a href="https://raw.githubusercontent.com/hf122781724/Web-GBA-Free/refs/heads/main/img/6.png"><img src="https://raw.githubusercontent.com/hf122781724/Web-GBA-Free/refs/heads/main/img/6.png" width="230" alt="金手指页的内存选项卡：选择位宽、条件与进制，输入数值搜索；下方是观察与锁定列表"></a> |
+| <a href="https://hf122781724.github.io/Web-GBA-Free/img/5.png"><img src="https://hf122781724.github.io/Web-GBA-Free/img/5.png" width="230" alt="存档管理页：槽位 01、02 带游戏封面，02 标记为最近，可保存或读取；其余槽位为空"></a> | <a href="https://hf122781724.github.io/Web-GBA-Free/img/6.png"><img src="https://hf122781724.github.io/Web-GBA-Free/img/6.png" width="230" alt="金手指页的内存选项卡：选择位宽、条件与进制，输入数值搜索；下方是观察与锁定列表"></a> |
 | 10 个槽位按游戏独立保存，带 240×160 封面与保存时间，“最近”标记当前使用的槽位 | 按位宽、条件、进制搜索 EWRAM / IRAM，结果可修改、锁定或加入观察列表 |
 
 > 📷 图片放在项目的 `img/` 文件夹
