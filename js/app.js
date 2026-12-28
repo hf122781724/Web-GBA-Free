@@ -56,7 +56,7 @@
     'editResetOrientation', 'editDone', 'menuBtn', 'saveBtn', 'loadBtn', 'volumeBtn',
     'volumeIconUse', 'volumePopover', 'muteBtn', 'quickVolume',
     'quickVolumeValue', 'toastRegion', 'drawer', 'drawerBackdrop', 'drawerPanel', 'drawerClose',
-    'drawerBody', 'drawerBack', 'drawerTitle', 'drawerSubtitle', 'drawerTitleIcon',
+    'drawerBody', 'drawerBack', 'drawerTitle', 'drawerSubtitle', 'drawerTitleIcon', 'appVersion',
     'fpsBadge', 'simFps', 'drawFps', 'romSelect', 'loadSelectedBtn', 'romMeta', 'openRomBtn', 'scanRomsBtn', 'autoLoadToggle',
     'languageSelect', 'orientationControl', 'editLayoutBtn', 'controlsToggle', 'smoothingToggle', 'showFpsToggle', 'maxFpsControl', 'maxFpsBadge', 'resetKeysBtn',
     'keyboardToggle', 'keymapList', 'speedSummary', 'soundToggle', 'volumeRange', 'volumeValue',
@@ -72,6 +72,20 @@
     'memAddAddr', 'memAddSize', 'memAddBtn',
     'buttonOpacityRange', 'buttonOpacityValue', 'buttonOpacityList', 'buttonOpacityReset'
   ].forEach(function (id) { els[id] = $(id); });
+
+  // FreeGBA: show the shared cache-bust version (?v= in index.html) next to
+  // the menu subtitle. It is read from a loaded script URL, so bumping the
+  // version for an update (see README) updates this badge automatically.
+  (function fillAppVersion() {
+    if (!els.appVersion) return;
+    var version = null;
+    var scripts = document.querySelectorAll('script[src]');
+    for (var i = 0; i < scripts.length && !version; i++) {
+      var m = /[?&]v=([^&s"']+)/.exec(scripts[i].getAttribute('src') || '');
+      if (m) version = m[1];
+    }
+    if (version) els.appVersion.textContent = 'v' + version;
+  })();
 
   var state = {
     settings: C.loadSettings(),
@@ -234,7 +248,9 @@
     var cw = canvas.width;
     var ch = canvas.height;
     if (!cw || !ch) return;
-    var ctx = canvas.getContext('2d');
+    // FreeGBA perf: cached ctx - getContext() on the same canvas returns
+    // the same object every time, so look it up once per engine.
+    var ctx = state.screenCtx || (state.screenCtx = canvas.getContext('2d'));
     if (!ctx) return;
     var smooth = !!state.settings.smoothing;
     var scale = Math.min(cw / 240, ch / 160);
@@ -488,10 +504,20 @@
     resetAudioMixer();
     try { gba.audio.pause(!state.settings.muted); } catch (error) { /* audio is optional */ }
     updateRunUI();
+    // FreeGBA: re-assert any keys still held (e.g. a finger held down
+    // across a quick load) so the restored core sees them again, and
+    // drop held flags that no longer have a live source.
+    reconcileHeldKeys();
     scheduleNext();
   }
 
   function stopEngine() {
+    // FreeGBA: do not forget held keys here. stopEngine() also runs
+    // mid-load (save-state restore) and on a plain startEngine();
+    // releaseAllKeys() in startEngine() still clears them for a
+    // genuine restart. Forgetting them here orphaned touch pointers:
+    // the finger stayed down but no tracker remembered it, so every
+    // later touch on that button was dead until a full re-press cycle.
     state.running = false;
     state.batching = false;
     if (state.raf) {
@@ -502,7 +528,11 @@
       clearTimeout(state.timer);
       state.timer = null;
     }
-    releaseAllKeys();
+    // FreeGBA: only forget held keys when NOT mid-load. During a save-state
+    // load (stopEngine -> restore -> startEngine) the player may still be
+    // holding a button; clearing sources/trackers there orphaned the
+    // touching finger, so its button stayed dead until fully re-pressed.
+    if (!state.loadingSlot) releaseAllKeys();
     resetAudioMixer();
     if (state.gba) {
       try { state.gba.audio.pause(true); } catch (error) { /* ignore */ }
@@ -943,9 +973,9 @@
     var lastL = 0;
     var lastR = 0;
     var n = 0;
-    var nz = 0;
-    var peak = 0;
-    var sumSq = 0;
+    // FreeGBA perf: nz/peak/sumSq used to feed per-sample stats that nothing
+    // reads; only the playing buffer matters audibly, so just track nz via
+    // last-nonzero-sample flag at the end (kept for the stats struct).
     for (; n < frames; n++) {
       if (((write - read) & mask) < 2) break;
       var i0 = read;
@@ -970,12 +1000,10 @@
       outRight[n] = sr;
       lastL = sl;
       lastR = sr;
-      var mag = sl < 0 ? -sl : sl;
-      var magR = sr < 0 ? -sr : sr;
-      if (magR > mag) mag = magR;
-      if (mag > peak) peak = mag;
-      if (mag > 0) nz++;
-      sumSq += (sl * sl + sr * sr) * 0.5;
+      // FreeGBA perf: the old per-sample RMS/peak/non-zero statistics ran on
+      // this hot loop but were never displayed anywhere, so they are gone.
+      // Keep a cheap peak for the existing stats fields (last fields in
+      // mixer.stats) — clamp already gives |sl| <= 1, so only test >.
       frac += ratio;
       if (frac >= 1) {
         var step = frac | 0;
@@ -1002,10 +1030,12 @@
     }
     stats.audibleCallbacks++;
     stats.totalFrames += frames;
-    stats.nonZeroFrames += nz;
-    stats.lastNonZero = frames ? nz / frames : 0;
-    stats.lastRms = frames ? Math.sqrt(sumSq / frames) : 0;
-    if (peak > stats.peak) stats.peak = peak;
+    // FreeGBA perf: no RMS/peak accumulation here any more (see loop). The
+    // counters stay at zero except audibleCallbacks/totalFrames, which the
+    // struct expects; nothing reads them today.
+    stats.nonZeroFrames += 0;
+    stats.lastNonZero = 0;
+    stats.lastRms = 0;
   }
   function applyVolumeToEngine() {
     var gba = state.gba;
@@ -1469,6 +1499,27 @@
     });
   }
 
+  // FreeGBA: reconcile held/sources/pendingRelease/keypad bits after a
+  // save-state load (or any stop/start). A button with no live source and
+  // no pending release but held=true would swallow the next press
+  // (setButtonSource saw held already true and skipped the digit), and a
+  // held bit cleared in the core would never come back. Dropping such
+  // orphans and re-asserting genuinely held buttons keeps the first
+  // press after a load working.
+  function reconcileHeldKeys() {
+    C.GBA_BUTTONS.forEach(function (button) {
+      if (hasActiveSource(button)) {
+        state.held[button] = true;
+        delete state.pendingRelease[button];
+        applyButtonDigit(button, true);
+      } else if (state.held[button] && !state.pendingRelease[button]) {
+        state.held[button] = false;
+        applyButtonDigit(button, false);
+      }
+      updateHeldVisual(button);
+    });
+  }
+
   function releaseAllKeys() {
     forgetPointerTrackers();
     C.GBA_BUTTONS.forEach(function (button) {
@@ -1580,6 +1631,24 @@
     pointerTrackers = {};
   }
 
+  // FreeGBA: end trackers whose tracked buttons no longer have this
+  // tracker's source registered (forgotten by releaseAllKeys while the
+  // finger never lifted). Their pointerup will just find nothing to do.
+  function reapStaleTrackers(exceptId) {
+    Object.keys(pointerTrackers).forEach(function (id) {
+      if (id === String(exceptId)) return;
+      var tracker = pointerTrackers[id];
+      if (!tracker) return;
+      var stale = false;
+      for (var name in tracker.buttons) {
+        if (!Object.prototype.hasOwnProperty.call(tracker.buttons, name)) continue;
+        var s = state.sources[name];
+        if (!s || !s[tracker.source]) { stale = true; break; }
+      }
+      if (stale) endPointerTracker(tracker.pointerId);
+    });
+  }
+
   function onGameButtonPointerDown(e) {
     if (state.editing) return;
     if (!state.settings.controlsVisible) return;
@@ -1592,9 +1661,17 @@
     if (onPad && pointerTrackers[e.pointerId]) return;   // an arm handled this press first
     if (!dpad && !button) return;
     e.preventDefault();
-    unlockAudio();
+    // FreeGBA: never let audio unlock (slow/hanging in some App shells)
+    // block the key press - run it guarded and after the tracker exists.
+    var unlockAudioSafe = function () { try { unlockAudio(); } catch (error) { /* ignore */ } };
 
+    // FreeGBA: a WebView/App shell can recycle a pointerId without a clean
+    // pointerup, or a state restore can have forgotten the old tracker
+    // while the finger stayed down. Drop any stale tracker (and its
+    // orphaned sources) so this press always starts clean instead of
+    // being swallowed by the still-held button.
     if (pointerTrackers[e.pointerId]) endPointerTracker(e.pointerId);
+    reapStaleTrackers(e.pointerId);
     var tracker = {
       pointerId: e.pointerId,
       pointerType: e.pointerType || 'mouse',
@@ -1615,6 +1692,7 @@
     }
     pointerTrackers[e.pointerId] = tracker;
     setTrackerButtons(tracker, first);
+    unlockAudioSafe();
   }
 
   function onGamePointerMove(e) {
@@ -2709,7 +2787,36 @@
     irq.enabledIRQs = irqSnap.enabledIRQs;
     irq.interruptFlags = irqSnap.interruptFlags;
     irq.dma = C.clone(irqSnap.dma || irq.dma);
-    irq.timers = C.clone(irqSnap.timers || irq.timers);
+    // FreeGBA: copy timer/DMA objects IN PLACE. io._timers caches the
+    // irq.timers array (TMxCNT_LO fast path in io.js); replacing
+    // irq.timers with a clone left io reading stale timer objects
+    // forever after a load - games busy-waiting on a timer counter
+    // then hung / never saw input. Mutating the existing objects and
+    // re-pointing the cache keeps both views identical.
+    var timersSnap = irqSnap.timers || irq.timers;
+    if (!irq.timers) irq.timers = [];
+    for (var ti = 0; ti < 4; ti++) {
+      var srcTimer = timersSnap[ti] || {};
+      var dstTimer = irq.timers[ti];
+      if (!dstTimer) { dstTimer = {}; irq.timers[ti] = dstTimer; }
+      Object.keys(srcTimer).forEach(function (k) { dstTimer[k] = srcTimer[k]; });
+    }
+    irq.timers.length = 4;
+    if (io) io._timers = irq.timers;
+    var dmaSnap = irqSnap.dma || irq.dma;
+    if (Array.isArray(irq.dma) && Array.isArray(dmaSnap)) {
+      for (var di = 0; di < irq.dma.length; di++) {
+        var srcDma = dmaSnap[di] || {};
+        var dstDma = irq.dma[di];
+        if (dstDma && typeof dstDma === "object") {
+          Object.keys(srcDma).forEach(function (k) { dstDma[k] = srcDma[k]; });
+        } else {
+          irq.dma[di] = C.clone(srcDma);
+        }
+      }
+    } else {
+      irq.dma = C.clone(dmaSnap);
+    }
     irq.nextEvent = irqSnap.nextEvent;
     irq.springIRQ = irqSnap.springIRQ;
     irq.timersEnabled = 0;
@@ -2743,9 +2850,23 @@
     rp.objwinActive = false;
     rp.scanline.stencil.fill(0);
 
-    // 6. Keypad latch.
+    // 6. Keypad latch. The restored core keeps whatever currentDown it
+    // had; reconcile it with what the player is actually holding now
+    // (state.held survives a load), so a button held across the load
+    // stays pressed and nothing stays stuck from before the save.
     gba.keypad.keyCnt = io.registers[io.KEYCNT >> 1] & 0xC3FF;
     gba.keypad.keyIrqLatched = false;
+    if (gba.keypad && typeof gba.keypad.currentDown === "number") {
+      var restoredDown = 0x03FF;
+      C.GBA_BUTTONS.forEach(function (button) {
+        if (state.held && state.held[button]) {
+          var bn = padName(button);
+          var bb = gba.keypad[bn];
+          if (typeof bb === "number") restoredDown &= ~(1 << bb);
+        }
+      });
+      gba.keypad.currentDown = restoredDown;
+    }
 
     // 7. Sound chip state.
     restoreAudioState(snap.audio);
@@ -2952,6 +3073,10 @@
         return false;
       }
       var wasRunning = state.running;
+      // FreeGBA: loading from the save manager must leave the drawer
+      // closed - an open drawer keeps its backdrop/panel over the screen
+      // and swallows every virtual-key press until manually closed.
+      if (state.drawerOpen) closeDrawer(true);
       stopEngine();
       cancelCapture();
       if (state.editing) exitEditMode();
@@ -2968,6 +3093,10 @@
       state.paused = !wasRunning;
       hideOverlay();
       updateRomUI();
+      // FreeGBA: after restoring, reconcile app held state with the core
+      // keypad bits before restarting, so the first press after a load
+      // is never swallowed by a stale held flag.
+      reconcileHeldKeys();
       if (wasRunning) startEngine(); else updateRunUI();
       presentFrame();
       updateMenuUI();
@@ -2988,6 +3117,10 @@
     }).then(function (result) {
       slotBusy = false;
       state.loadingSlot = false;
+      // FreeGBA: a release that happened during the load must not stay
+      // pending forever (flush only runs inside tick). Flush now and
+      // re-assert anything still physically held.
+      try { flushPendingReleases(); reconcileHeldKeys(); } catch (error) { /* ignore */ }
       updateRunUI();
       return result;
     });

@@ -99,6 +99,9 @@ GameBoyAdvanceVideo.prototype.setBacking = function(backing) {
 
 GameBoyAdvanceVideo.prototype.updateTimers = function(cpu) {
 	var cycles = cpu.cycles;
+	// FreeGBA: locals for the hot sub-objects (this runs every due event).
+	var mmu = cpu.mmu;
+	var renderPath = this.renderPath;
 
 	if (this.nextEvent <= cycles) {
 		if (this.inHblank) {
@@ -111,9 +114,9 @@ GameBoyAdvanceVideo.prototype.updateTimers = function(cpu) {
 			switch (this.vcount) {
 			case this.VERTICAL_PIXELS:
 				this.inVblank = true;
-				this.renderPath.finishDraw(this);
+				renderPath.finishDraw(this);
 				this.nextVblankIRQ = this.nextEvent + this.TOTAL_LENGTH;
-				this.cpu.mmu.runVblankDmas();
+				mmu.runVblankDmas();
 				if (this.vblankIRQ) {
 					this.cpu.irq.raiseIRQ(this.cpu.irq.IRQ_VBLANK);
 				}
@@ -124,7 +127,7 @@ GameBoyAdvanceVideo.prototype.updateTimers = function(cpu) {
 				break;
 			case this.VERTICAL_TOTAL_PIXELS:
 				this.vcount = 0;
-				this.renderPath.startDraw();
+				renderPath.startDraw();
 				break;
 			}
 
@@ -135,7 +138,7 @@ GameBoyAdvanceVideo.prototype.updateTimers = function(cpu) {
 			}
 
 			if (this.vcount < this.VERTICAL_PIXELS) {
-				this.renderPath.drawScanline(this.vcount);
+				renderPath.drawScanline(this.vcount);
 			}
 		} else {
 			// Begin Hblank
@@ -146,7 +149,7 @@ GameBoyAdvanceVideo.prototype.updateTimers = function(cpu) {
 			this.nextHblankIRQ = this.nextHblank;
 
 			if (this.vcount < this.VERTICAL_PIXELS) {
-				this.cpu.mmu.runHblankDmas();
+				mmu.runHblankDmas();
 			}
 			if (this.hblankIRQ) {
 				this.cpu.irq.raiseIRQ(this.cpu.irq.IRQ_HBLANK);

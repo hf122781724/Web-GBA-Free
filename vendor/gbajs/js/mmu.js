@@ -10,47 +10,82 @@ MemoryView.prototype.resetMask = function() {
 	this.mask8 = this.mask & 0xFFFFFFFF;
 	this.mask16 = this.mask & 0xFFFFFFFE;
 	this.mask32 = this.mask & 0xFFFFFFFC;
+	// FreeGBA: typed-array fast views (little-endian hosts, the common case)
+	// let aligned load/store skip DataView bounds checks entirely.
+	this.u8 = null;
+	this.u16 = null;
+	this.i16 = null;
+	this.u32 = null;
+	this.i32 = null;
+	try {
+		var dv = this.view;
+		if (dv.byteLength % 4 === 0 && (typeof Uint16Array !== 'undefined')) {
+			var probe = new Uint8Array(2);
+			var probe16 = new Uint16Array(probe.buffer);
+			probe[0] = 1;
+			if (probe16[0] === 1) {
+				this.u8 = new Uint8Array(this.buffer, dv.byteOffset, dv.byteLength);
+				this.u16 = new Uint16Array(this.buffer, dv.byteOffset, dv.byteLength >> 1);
+				this.i16 = new Int16Array(this.buffer, dv.byteOffset, dv.byteLength >> 1);
+				this.u32 = new Uint32Array(this.buffer, dv.byteOffset, dv.byteLength >> 2);
+				this.i32 = new Int32Array(this.buffer, dv.byteOffset, dv.byteLength >> 2);
+			}
+		}
+	} catch (e) { this.u8 = null; }
 };
 
 MemoryView.prototype.load8 = function(offset) {
-	return this.view.getInt8(offset & this.mask8);
+	offset &= this.mask8;
+	if (this.u8) { var v = this.u8[offset]; return v < 128 ? v : v - 256; }
+	return this.view.getInt8(offset);
 };
 
 MemoryView.prototype.load16 = function(offset) {
-	// Unaligned 16-bit loads are unpredictable...let's just pretend they work
-	return this.view.getInt16(offset & this.mask, true);
+	offset &= this.mask;
+	if (this.i16 && !(offset & 1)) { return this.i16[offset >> 1]; }
+	return this.view.getInt16(offset, true);
 };
 
 MemoryView.prototype.loadU8 = function(offset) {
-	return this.view.getUint8(offset & this.mask8);
+	offset &= this.mask8;
+	if (this.u8) { return this.u8[offset]; }
+	return this.view.getUint8(offset);
 };
 
 MemoryView.prototype.loadU16 = function(offset) {
-	// Unaligned 16-bit loads are unpredictable...let's just pretend they work
-	return this.view.getUint16(offset & this.mask, true);
+	offset &= this.mask;
+	if (this.u16 && !(offset & 1)) { return this.u16[offset >> 1]; }
+	return this.view.getUint16(offset, true);
 };
 
 MemoryView.prototype.load32 = function(offset) {
-	var mem = this.view.getInt32(offset & this.mask32, true);
 	// FreeGBA: aligned loads (the common case) skip the rotate-by-0 identity.
 	var rotate = (offset & 3) << 3;
 	if (rotate == 0) {
-		return mem;
+		if (this.i32) { return this.i32[(offset & this.mask32) >> 2]; }
+		return this.view.getInt32(offset & this.mask32, true);
 	}
 	// Unaligned 32-bit loads are "rotated" so they make some semblance of sense
+	var mem = this.view.getInt32(offset & this.mask32, true);
 	return (mem >>> rotate) | (mem << (32 - rotate));
 };
 
 MemoryView.prototype.store8 = function(offset, value) {
-	this.view.setInt8(offset & this.mask8, value);
+	offset &= this.mask8;
+	if (this.u8) { this.u8[offset] = value; return; }
+	this.view.setInt8(offset, value);
 };
 
 MemoryView.prototype.store16 = function(offset, value) {
-	this.view.setInt16(offset & this.mask16, value, true);
+	offset &= this.mask16;
+	if (this.i16 && !(offset & 1)) { this.i16[offset >> 1] = value; return; }
+	this.view.setInt16(offset, value, true);
 };
 
 MemoryView.prototype.store32 = function(offset, value) {
-	this.view.setInt32(offset & this.mask32, value, true);
+	offset &= this.mask32;
+	if (this.i32 && !(offset & 3)) { this.i32[offset >> 2] = value; return; }
+	this.view.setInt32(offset, value, true);
 };
 
 MemoryView.prototype.invalidatePage = function(address) {};
@@ -58,6 +93,9 @@ MemoryView.prototype.invalidatePage = function(address) {};
 MemoryView.prototype.replaceData = function(memory, offset) {
 	this.buffer = memory;
 	this.view = new DataView(this.buffer, typeof(offset) === "number" ? offset : 0);
+	// FreeGBA: rebuild typed views for the new backing buffer.
+	this.mask = memory.byteLength - 1;
+	this.resetMask();
 	if (this.icache) {
 		this.icache = new Array(this.icache.length);
 	}

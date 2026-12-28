@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
   <meta name="theme-color" content="#1769c9">
   <title data-i18n="app.title">FreeGBA · 本地 GBA 模拟器</title>
-  <link rel="stylesheet" href="css/app.css?v=1.0.1">
+  <link rel="stylesheet" href="css/app.css?v=1.0.13">
 </head>
 <body>
   <!-- Inline icon sprite: no external assets are needed. -->
@@ -154,7 +154,7 @@
           <button id="drawerBack" class="icon-btn" type="button" aria-label="返回上一级菜单" data-i18n-attr="aria-label:drawer.backAria" hidden><svg class="icon"><use href="#i-back"></use></svg></button>
           <div class="brand">
             <span class="brand-mark" aria-hidden="true"><svg class="icon"><use id="drawerTitleIcon" href="#i-gamepad"></use></svg></span>
-            <div><h2 id="drawerTitle" data-i18n="view.main.title">主菜单</h2><p id="drawerSubtitle" data-i18n="view.main.subtitle">FreeGBA 控制台</p></div>
+            <div><h2 id="drawerTitle" data-i18n="view.main.title">主菜单</h2><p><span id="drawerSubtitle" data-i18n="view.main.subtitle">FreeGBA 控制台</span><span id="appVersion" class="brand-version">v1.0.13</span></p></div>
           </div>
           <button id="drawerClose" class="icon-btn" type="button" aria-label="关闭菜单" data-i18n-attr="aria-label:drawer.closeAria"><svg class="icon"><use href="#i-close"></use></svg></button>
         </header>
@@ -457,28 +457,28 @@
   </div>
 
   <!-- GBA.js core (BSD-2-Clause), vendored locally so the emulator works offline. -->
-  <script src="vendor/gbajs/js/util.js?v=1.0.1"></script>
-  <script src="vendor/gbajs/js/core.js?v=1.0.1"></script>
-  <script src="vendor/gbajs/js/arm.js?v=1.0.1"></script>
-  <script src="vendor/gbajs/js/thumb.js?v=1.0.1"></script>
-  <script src="vendor/gbajs/js/mmu.js?v=1.0.1"></script>
-  <script src="vendor/gbajs/js/io.js?v=1.0.1"></script>
-  <script src="vendor/gbajs/js/audio.js?v=1.0.1"></script>
-  <script src="vendor/gbajs/js/video.js?v=1.0.1"></script>
-  <script src="vendor/gbajs/js/video/proxy.js?v=1.0.1"></script>
-  <script src="vendor/gbajs/js/video/software.js?v=1.0.1"></script>
-  <script src="vendor/gbajs/js/irq.js?v=1.0.1"></script>
-  <script src="vendor/gbajs/js/keypad.js?v=1.0.1"></script>
-  <script src="vendor/gbajs/js/savedata.js?v=1.0.1"></script>
-  <script src="vendor/gbajs/js/gpio.js?v=1.0.1"></script>
-  <script src="vendor/gbajs/js/sio.js?v=1.0.1"></script>
-  <script src="vendor/gbajs/js/gba.js?v=1.0.1"></script>
-  <script src="js/config.js?v=1.0.1"></script>
+  <script src="vendor/gbajs/js/util.js?v=1.0.13"></script>
+  <script src="vendor/gbajs/js/core.js?v=1.0.13"></script>
+  <script src="vendor/gbajs/js/arm.js?v=1.0.13"></script>
+  <script src="vendor/gbajs/js/thumb.js?v=1.0.13"></script>
+  <script src="vendor/gbajs/js/mmu.js?v=1.0.13"></script>
+  <script src="vendor/gbajs/js/io.js?v=1.0.13"></script>
+  <script src="vendor/gbajs/js/audio.js?v=1.0.13"></script>
+  <script src="vendor/gbajs/js/video.js?v=1.0.13"></script>
+  <script src="vendor/gbajs/js/video/proxy.js?v=1.0.13"></script>
+  <script src="vendor/gbajs/js/video/software.js?v=1.0.13"></script>
+  <script src="vendor/gbajs/js/irq.js?v=1.0.13"></script>
+  <script src="vendor/gbajs/js/keypad.js?v=1.0.13"></script>
+  <script src="vendor/gbajs/js/savedata.js?v=1.0.13"></script>
+  <script src="vendor/gbajs/js/gpio.js?v=1.0.13"></script>
+  <script src="vendor/gbajs/js/sio.js?v=1.0.13"></script>
+  <script src="vendor/gbajs/js/gba.js?v=1.0.13"></script>
+  <script src="js/config.js?v=1.0.13"></script>
   <!-- Language files: each one registers itself on window.FreeGBALangs; add new languages here before js/i18n.js. -->
-  <script src="lang/zh-cn.js?v=1.0.1"></script>
-  <script src="lang/en.js?v=1.0.1"></script>
-  <script src="js/i18n.js?v=1.0.1"></script>
-  <script src="js/bios.js?v=1.0.1"></script>
-  <script src="js/app.js?v=1.0.1"></script>
+  <script src="lang/zh-cn.js?v=1.0.13"></script>
+  <script src="lang/en.js?v=1.0.13"></script>
+  <script src="js/i18n.js?v=1.0.13"></script>
+  <script src="js/bios.js?v=1.0.13"></script>
+  <script src="js/app.js?v=1.0.13"></script>
 </body>
 </html>

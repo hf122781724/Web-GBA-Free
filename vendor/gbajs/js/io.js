@@ -160,6 +160,9 @@ GameBoyAdvanceIO.prototype.clear = function() {
 	// (see loadU16), so repeated polling of such a register is not re-logged
 	// with a freshly built message every time.
 	this.warnedReads = {};
+	// FreeGBA: cache the timer objects so the TMxCNT_LO fast path in loadU16
+	// does not walk this.cpu.irq.timers on every poll.
+	this._timers = this.cpu.irq.timers;
 };
 
 GameBoyAdvanceIO.prototype.freeze = function() {
@@ -217,7 +220,7 @@ GameBoyAdvanceIO.prototype.loadU16 = function(offset) {
 	// (timerIndex is 0, 4, 8 or 12 exactly for TM0..TM3CNT_LO.)
 	var timerIndex = offset - this.TM0CNT_LO;
 	if ((timerIndex & ~0x000C) === 0) {
-		var timer = this.cpu.irq.timers[timerIndex >> 2];
+		var timer = (this._timers || (this._timers = this.cpu.irq.timers))[timerIndex >> 2];
 		if (timer.enable && !timer.countUp) {
 			return timer.oldReload + (this.cpu.cycles - timer.lastEvent) >> timer.prescaleBits;
 		}

@@ -80,6 +80,10 @@ GameBoyAdvanceInterruptHandler.prototype.clear = function() {
 
 	this.nextEvent = 0;
 	this.springIRQ = false;
+	// FreeGBA: keep the IO timer-read cache pointing at the fresh timers array.
+	if (this.io) {
+		this.io._timers = this.timers;
+	}
 	this.resetSP();
 };
 
@@ -119,7 +123,11 @@ GameBoyAdvanceInterruptHandler.prototype.defrost = function(frost) {
 };
 
 GameBoyAdvanceInterruptHandler.prototype.updateTimers = function() {
-	if (this.nextEvent > this.cpu.cycles) {
+	var cycles = this.cpu.cycles;
+	var registers = this.io.registers;
+	// FreeGBA: locals/constants for the per-event timer path (TMnCNT_LO>>1 = 0x80+2n, IRQ bits inlined).
+	var audio = this.audio;
+	if (this.nextEvent > cycles) {
 		return;
 	}
 
@@ -133,30 +141,30 @@ GameBoyAdvanceInterruptHandler.prototype.updateTimers = function() {
 	if (this.timersEnabled) {
 		var timer = this.timers[0];
 		if (timer.enable) {
-			if (this.cpu.cycles >= timer.nextEvent) {
+			if (cycles >= timer.nextEvent) {
 				timer.lastEvent = timer.nextEvent;
 				timer.nextEvent += timer.overflowInterval;
-				this.io.registers[this.io.TM0CNT_LO >> 1] = timer.reload;
+				registers[0x100 >> 1] = timer.reload;
 				timer.oldReload = timer.reload;
 
 				if (timer.doIrq) {
-					this.raiseIRQ(this.IRQ_TIMER0);
+					this.raiseIRQ(0x3);
 				}
 
-				if (this.audio.enabled) {
-					if (this.audio.enableChannelA && !this.audio.soundTimerA && this.audio.dmaA >= 0) {
-						this.audio.sampleFifoA();
+				if (audio.enabled) {
+					if (audio.enableChannelA && !audio.soundTimerA && audio.dmaA >= 0) {
+						audio.sampleFifoA();
 					}
 	
-					if (this.audio.enableChannelB && !this.audio.soundTimerB && this.audio.dmaB >= 0) {
-						this.audio.sampleFifoB();
+					if (audio.enableChannelB && !audio.soundTimerB && audio.dmaB >= 0) {
+						audio.sampleFifoB();
 					}
 				}
 
 				timer = this.timers[1];
 				if (timer.countUp) {
-					if (++this.io.registers[this.io.TM1CNT_LO >> 1] == 0x10000) {
-						timer.nextEvent = this.cpu.cycles;
+					if (++registers[0x82] == 0x10000) {
+						timer.nextEvent = cycles;
 					}
 				}
 			}
@@ -164,36 +172,36 @@ GameBoyAdvanceInterruptHandler.prototype.updateTimers = function() {
 
 		timer = this.timers[1];
 		if (timer.enable) {
-			if (this.cpu.cycles >= timer.nextEvent) {
+			if (cycles >= timer.nextEvent) {
 				timer.lastEvent = timer.nextEvent;
 				timer.nextEvent += timer.overflowInterval;
-				if (!timer.countUp || this.io.registers[this.io.TM1CNT_LO >> 1] == 0x10000) {
-					this.io.registers[this.io.TM1CNT_LO >> 1] = timer.reload;
+				if (!timer.countUp || registers[0x82] == 0x10000) {
+					registers[0x82] = timer.reload;
 				}
 				timer.oldReload = timer.reload;
 
 				if (timer.doIrq) {
-					this.raiseIRQ(this.IRQ_TIMER1);
+					this.raiseIRQ(0x4);
 				}
 
 				if (timer.countUp) {
 					timer.nextEvent = 0;
 				}
 
-				if (this.audio.enabled) {
-					if (this.audio.enableChannelA && this.audio.soundTimerA && this.audio.dmaA >= 0) {
-						this.audio.sampleFifoA();
+				if (audio.enabled) {
+					if (audio.enableChannelA && audio.soundTimerA && audio.dmaA >= 0) {
+						audio.sampleFifoA();
 					}
 	
-					if (this.audio.enableChannelB && this.audio.soundTimerB && this.audio.dmaB >= 0) {
-						this.audio.sampleFifoB();
+					if (audio.enableChannelB && audio.soundTimerB && audio.dmaB >= 0) {
+						audio.sampleFifoB();
 					}
 				}
 
 				timer = this.timers[2];
 				if (timer.countUp) {
-					if (++this.io.registers[this.io.TM2CNT_LO >> 1] == 0x10000) {
-						timer.nextEvent = this.cpu.cycles;
+					if (++registers[0x84] == 0x10000) {
+						timer.nextEvent = cycles;
 					}
 				}
 			}
@@ -201,16 +209,16 @@ GameBoyAdvanceInterruptHandler.prototype.updateTimers = function() {
 
 		timer = this.timers[2];
 		if (timer.enable) {
-			if (this.cpu.cycles >= timer.nextEvent) {
+			if (cycles >= timer.nextEvent) {
 				timer.lastEvent = timer.nextEvent;
 				timer.nextEvent += timer.overflowInterval;
-				if (!timer.countUp || this.io.registers[this.io.TM2CNT_LO >> 1] == 0x10000) {
-					this.io.registers[this.io.TM2CNT_LO >> 1] = timer.reload;
+				if (!timer.countUp || registers[0x84] == 0x10000) {
+					registers[0x84] = timer.reload;
 				}
 				timer.oldReload = timer.reload;
 
 				if (timer.doIrq) {
-					this.raiseIRQ(this.IRQ_TIMER2);
+					this.raiseIRQ(0x5);
 				}
 
 				if (timer.countUp) {
@@ -219,8 +227,8 @@ GameBoyAdvanceInterruptHandler.prototype.updateTimers = function() {
 
 				timer = this.timers[3];
 				if (timer.countUp) {
-					if (++this.io.registers[this.io.TM3CNT_LO >> 1] == 0x10000) {
-						timer.nextEvent = this.cpu.cycles;
+					if (++registers[0x86] == 0x10000) {
+						timer.nextEvent = cycles;
 					}
 				}
 			}
@@ -228,16 +236,16 @@ GameBoyAdvanceInterruptHandler.prototype.updateTimers = function() {
 
 		timer = this.timers[3];
 		if (timer.enable) {
-			if (this.cpu.cycles >= timer.nextEvent) {
+			if (cycles >= timer.nextEvent) {
 				timer.lastEvent = timer.nextEvent;
 				timer.nextEvent += timer.overflowInterval;
-				if (!timer.countUp || this.io.registers[this.io.TM3CNT_LO >> 1] == 0x10000) {
-					this.io.registers[this.io.TM3CNT_LO >> 1] = timer.reload;
+				if (!timer.countUp || registers[0x86] == 0x10000) {
+					registers[0x86] = timer.reload;
 				}
 				timer.oldReload = timer.reload;
 
 				if (timer.doIrq) {
-					this.raiseIRQ(this.IRQ_TIMER3);
+					this.raiseIRQ(0x6);
 				}
 
 				if (timer.countUp) {
@@ -248,27 +256,27 @@ GameBoyAdvanceInterruptHandler.prototype.updateTimers = function() {
 	}
 
 	var dma = this.dma[0];
-	if (dma.enable && dma.doIrq && dma.nextIRQ && this.cpu.cycles >= dma.nextIRQ) {
+	if (dma.enable && dma.doIrq && dma.nextIRQ && cycles >= dma.nextIRQ) {
 		dma.nextIRQ = 0;
-		this.raiseIRQ(this.IRQ_DMA0);
+		this.raiseIRQ(0x8);
 	}
 
 	dma = this.dma[1];
-	if (dma.enable && dma.doIrq && dma.nextIRQ && this.cpu.cycles >= dma.nextIRQ) {
+	if (dma.enable && dma.doIrq && dma.nextIRQ && cycles >= dma.nextIRQ) {
 		dma.nextIRQ = 0;
-		this.raiseIRQ(this.IRQ_DMA1);
+		this.raiseIRQ(0x9);
 	}
 
 	dma = this.dma[2];
-	if (dma.enable && dma.doIrq && dma.nextIRQ && this.cpu.cycles >= dma.nextIRQ) {
+	if (dma.enable && dma.doIrq && dma.nextIRQ && cycles >= dma.nextIRQ) {
 		dma.nextIRQ = 0;
-		this.raiseIRQ(this.IRQ_DMA2);
+		this.raiseIRQ(0xA);
 	}
 
 	dma = this.dma[3];
-	if (dma.enable && dma.doIrq && dma.nextIRQ && this.cpu.cycles >= dma.nextIRQ) {
+	if (dma.enable && dma.doIrq && dma.nextIRQ && cycles >= dma.nextIRQ) {
 		dma.nextIRQ = 0;
-		this.raiseIRQ(this.IRQ_DMA3);
+		this.raiseIRQ(0xB);
 	}
 
 	this.pollNextEvent();

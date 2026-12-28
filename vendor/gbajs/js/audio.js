@@ -660,51 +660,57 @@ GameBoyAdvanceAudio.prototype.sample = function() {
 	var sampleRight = 0;
 	var sample;
 	var channel;
+	// FreeGBA: hoist the per-call gain products out of the per-channel branches.
+	var psgGain = this.soundRatio * this.PSG_MAX;
+	var fifoGainA = this.FIFO_MAX * this.ratioChannelA;
+	var fifoGainB = this.FIFO_MAX * this.ratioChannelB;
+	var enabledLeft = this.enabledLeft;
+	var enabledRight = this.enabledRight;
 
 	channel = this.squareChannels[0];
 	if (channel.playing) {
-		sample = channel.sample * this.soundRatio * this.PSG_MAX;
-		if (this.enabledLeft & 0x1) {
+		sample = channel.sample * psgGain;
+		if (enabledLeft & 0x1) {
 			sampleLeft += sample;
 		}
-		if (this.enabledRight & 0x1) {
+		if (enabledRight & 0x1) {
 			sampleRight += sample;
 		}
 	}
 
 	channel = this.squareChannels[1];
 	if (channel.playing) {
-		sample = channel.sample * this.soundRatio * this.PSG_MAX;
-		if (this.enabledLeft & 0x2) {
+		sample = channel.sample * psgGain;
+		if (enabledLeft & 0x2) {
 			sampleLeft += sample;
 		}
-		if (this.enabledRight & 0x2) {
+		if (enabledRight & 0x2) {
 			sampleRight += sample;
 		}
 	}
 
 	if (this.playingChannel3) {
-		sample = this.channel3Sample * this.soundRatio * this.channel3Volume * this.PSG_MAX;
-		if (this.enabledLeft & 0x4) {
+		sample = this.channel3Sample * psgGain * this.channel3Volume;
+		if (enabledLeft & 0x4) {
 			sampleLeft += sample;
 		}
-		if (this.enabledRight & 0x4) {
+		if (enabledRight & 0x4) {
 			sampleRight += sample;
 		}
 	}
 
 	if (this.playingChannel4) {
 		sample = this.channel4.sample * this.soundRatio * this.PSG_MAX;
-		if (this.enabledLeft & 0x8) {
+		if (enabledLeft & 0x8) {
 			sampleLeft += sample;
 		}
-		if (this.enabledRight & 0x8) {
+		if (enabledRight & 0x8) {
 			sampleRight += sample;
 		}
 	}
 
 	if (this.enableChannelA) {
-		sample = this.fifoASample * this.FIFO_MAX * this.ratioChannelA;
+		sample = this.fifoASample * fifoGainA;
 		if (this.enableLeftChannelA) {
 			sampleLeft += sample;
 		}
@@ -714,7 +720,7 @@ GameBoyAdvanceAudio.prototype.sample = function() {
 	}
 
 	if (this.enableChannelB) {
-		sample = this.fifoBSample * this.FIFO_MAX * this.ratioChannelB;
+		sample = this.fifoBSample * fifoGainB;
 		if (this.enableLeftChannelB) {
 			sampleLeft += sample;
 		}
@@ -725,9 +731,9 @@ GameBoyAdvanceAudio.prototype.sample = function() {
 
 	var samplePointer = this.samplePointer;
 	sampleLeft *= this.masterVolume / this.SOUND_MAX;
-	sampleLeft = Math.max(Math.min(sampleLeft, 1), -1);
+	if (sampleLeft > 1) { sampleLeft = 1; } else if (sampleLeft < -1) { sampleLeft = -1; }
 	sampleRight *= this.masterVolume / this.SOUND_MAX;
-	sampleRight = Math.max(Math.min(sampleRight, 1), -1);
+	if (sampleRight > 1) { sampleRight = 1; } else if (sampleRight < -1) { sampleRight = -1; }
 	if (this.buffers) {
 		this.buffers[0][samplePointer] = sampleLeft;
 		this.buffers[1][samplePointer] = sampleRight;

@@ -1301,13 +1301,14 @@ select:focus-visible {
   transition-delay: 0s;
 }
 
+/* FreeGBA perf: the drawer backdrop covered the whole screen and blurred it
+   every frame while a game was running behind the menu. The rgba fill already
+   darkens the playfield, so the blur only cost GPU time on phones. */
 .drawer-backdrop {
   position: absolute;
   inset: 0;
   background: rgba(3, 12, 31, .58);
   opacity: 0;
-  backdrop-filter: blur(3px);
-  -webkit-backdrop-filter: blur(3px);
   transition: opacity .24s ease;
 }
 
@@ -1400,6 +1401,21 @@ select:focus-visible {
   color: #a8c7ee;
   font-size: 11px;
   line-height: 1.35;
+}
+
+/* FreeGBA: shared-version badge next to the subtitle; app.js fills it from the ?v= cache-bust version so it follows every update. */
+.brand-version {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 999px;
+  border: 1px solid rgba(168, 199, 238, .45);
+  color: #cfe4ff;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 16px;
+  vertical-align: 1px;
+  white-space: nowrap;
 }
 
 .icon-btn {

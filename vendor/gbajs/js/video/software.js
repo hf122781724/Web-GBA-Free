@@ -466,6 +466,111 @@ GameBoyAdvanceOBJ.prototype.drawScanlineNormal = function(backing, y, yOff, star
 	}
 };
 
+// FreeGBA: inline counterpart of drawScanlineNormal for the no-window case
+// (no objwinActive); the per-pixel stencil/palette/priority logic is the same
+// as pushPixel inlined, which avoids one call + accessColor() per pixel.
+// palette (semi-transparent) is read per pixel exactly like pushPixel does:
+// for blendMode 1 the current layer is the blend source, so the normal
+// palette is used; for brighter/darker the dispatcher already pointed
+// passthroughColors[LAYER_OBJ] at the adjusted palette, so it is used as-is.
+GameBoyAdvanceOBJ.prototype.drawScanlineNormalFast = function(backing, y, yOff, start, end) {
+	var video = this.oam.video;
+	var offset;
+	var mask = this.mode | video.target2[video.LAYER_OBJ] | (this.priority << 1);
+	if (this.mode == 0x10) {
+		mask |= video.TARGET1_MASK;
+	}
+	if (video.blendMode == 1 && video.alphaEnabled) {
+		mask |= video.target1[video.LAYER_OBJ];
+	}
+	var totalWidth = this.cachedWidth;
+	var underflow;
+	if (this.x < video.HORIZONTAL_PIXELS) {
+		if (this.x < start) {
+			underflow = start - this.x;
+			offset = start;
+		} else {
+			underflow = 0;
+			offset = this.x;
+		}
+		if (end < this.cachedWidth + this.x) {
+			totalWidth = end - this.x;
+		}
+	} else {
+		underflow = start + 512 - this.x;
+		offset = start;
+		if (end < this.cachedWidth - underflow) {
+			totalWidth = end;
+		}
+	}
+	var localY = !this.vflip ? y - yOff : this.cachedHeight - y + yOff - 1;
+	var localYLo = localY & 0x7;
+	var paletteShift = this.multipalette ? 1 : 0;
+	var tileOffset = video.objCharacterMapping ? ((localY & 0x01F8) * this.cachedWidth) >> 6 : (localY & 0x01F8) << (2 - paletteShift);
+	var palette = video.palette;
+	var colors = backing.color;
+	var stencilArr = backing.stencil;
+	var WRITTEN = video.WRITTEN_MASK;
+	var TARGET1 = video.TARGET1_MASK;
+	var TARGET2 = video.TARGET2_MASK;
+	var PRIORITY = video.PRIORITY_MASK;
+	var BACKGROUND = video.BACKGROUND_MASK;
+	var blendA = video.blendA;
+	var blendB = video.blendB;
+	var isAlpha = (video.blendMode == 1);
+	var startLocalX = !this.hflip ? underflow : this.cachedWidth - underflow - 1;
+	var tileRow = video.accessTile(this.TILE_OFFSET + (startLocalX & 0x4) * paletteShift, this.tileBase + (tileOffset << paletteShift) + ((startLocalX & 0x01F8) >> (3 - paletteShift)), localYLo << paletteShift);
+	for (var x = underflow; x < totalWidth; ++x) {
+		var localX = !this.hflip ? x : this.cachedWidth - x - 1;
+		if (!paletteShift) {
+			if (!(x & 0x7)) {
+				tileRow = video.accessTile(this.TILE_OFFSET, this.tileBase + tileOffset + (localX >> 3), localYLo);
+			}
+		} else {
+			if (!(x & 0x3)) {
+				tileRow = video.accessTile(this.TILE_OFFSET + (localX & 0x4), this.tileBase + (tileOffset << 1) + ((localX & 0x01F8) >> 2), localYLo << 1);
+			}
+		}
+		var pxX = localX & 0x7;
+		var ci = paletteShift ? (tileRow >> (pxX << 3)) & 0xFF : (tileRow >> (pxX << 2)) & 0xF;
+		if (ci) {
+			var idx = paletteShift ? ci : (ci | this.palette);
+			var pixel = isAlpha ? palette.colors[1][idx] : palette.passthroughColors[video.LAYER_OBJ][idx];
+			var oldStencil = stencilArr[offset];
+			var st;
+			if (!(oldStencil & WRITTEN)) {
+				st = WRITTEN | mask;
+			} else {
+				var mp = mask & PRIORITY;
+				var op = oldStencil & PRIORITY;
+				var highPriority = mp < op;
+				if (mp === op) {
+					highPriority = mask & BACKGROUND;
+				}
+				if (highPriority) {
+					if (mask & TARGET1 && oldStencil & TARGET2) {
+						pixel = palette.mix(blendA, pixel, blendB, colors[offset]);
+					}
+					st = WRITTEN | (mask & ~TARGET1);
+				} else if (mp > op) {
+					st = oldStencil & ~(TARGET1 | TARGET2);
+					if (mask & TARGET2 && oldStencil & TARGET1) {
+						pixel = palette.mix(blendB, pixel, blendA, colors[offset]);
+					} else {
+						offset++;
+						continue;
+					}
+				} else {
+					offset++;
+					continue;
+				}
+			}
+			colors[offset] = pixel;
+			stencilArr[offset] = st;
+		}
+		offset++;
+	}
+};
 GameBoyAdvanceOBJ.prototype.drawScanlineAffine = function(backing, y, yOff, start, end) {
 	var video = this.oam.video;
 	var x;
@@ -606,9 +711,23 @@ GameBoyAdvanceOBJLayer.prototype.drawScanline = function(backing, layer, start, 
 		return;
 	}
 	var objs = this.video.oam.objs;
+	// FreeGBA: hoist the vertical range test before the per-object setup below.
+	// It is exactly the test at the bottom of this loop (wrappedY <= y < wrappedY +
+	// totalHeight), but without computing totalHeight/mosaicY first, so off-screen
+	// objects cost only a couple of field reads instead of the full setup.
+	var objY;
 	for (var i = 0; i < objs.length; ++i) {
 		obj = objs[i];
 		if (obj.disable) {
+			continue;
+		}
+		if (obj.y < this.video.VERTICAL_PIXELS) {
+			objY = obj.y;
+		} else {
+			objY = obj.y - 256;
+		}
+		var objTotalHeight = obj.scalerot ? obj.cachedHeight << obj.doublesize : obj.cachedHeight;
+		if (objY > y || objY + objTotalHeight <= y) {
 			continue;
 		}
 		if ((obj.mode & this.video.OBJWIN_MASK) != this.objwin) {
@@ -634,7 +753,14 @@ GameBoyAdvanceOBJLayer.prototype.drawScanline = function(backing, layer, start, 
 			mosaicY = y - y % this.video.objMosaicY;
 		}
 		if (wrappedY <= y && (wrappedY + totalHeight) > y) {
-			obj.drawScanline(backing, mosaicY, wrappedY, start, end);
+			// FreeGBA: normal (non-affine, non-mosaic) OBJ without objwin goes
+			// through the inline drawScanlineNormalFast; everything else
+			// (affine, mosaic, objwin layers) keeps the original path.
+			if (!this.video.objwinActive && this.objwin == 0 && !obj.scalerot && !obj.mosaic) {
+				obj.drawScanlineNormalFast(backing, mosaicY, wrappedY, start, end);
+			} else {
+				obj.drawScanline(backing, mosaicY, wrappedY, start, end);
+			}
 		}
 	}
 };
@@ -1235,18 +1361,189 @@ GameBoyAdvanceSoftwareRenderer.prototype.identity = function(x) {
 };
 
 GameBoyAdvanceSoftwareRenderer.prototype.drawScanlineBlank = function(backing) {
-	for (var x = 0; x < this.HORIZONTAL_PIXELS; ++x) {
-		backing.color[x] = 0xFFFF;
-		backing.stencil[x] = 0;
-	}
+	// FreeGBA: typed-array fill instead of a 240-iteration JS loop (same bytes).
+	backing.color.fill(0xFFFF);
+	backing.stencil.fill(0);
 };
 
 GameBoyAdvanceSoftwareRenderer.prototype.prepareScanline = function(backing) {
-	for (var x = 0; x < this.HORIZONTAL_PIXELS; ++x) {
-		backing.stencil[x] = this.target2[this.LAYER_BACKDROP];
+	// FreeGBA: typed-array fill instead of per-pixel loop.
+	backing.stencil.fill(this.target2[this.LAYER_BACKDROP]);
+};
+
+GameBoyAdvanceSoftwareRenderer.prototype.drawScanlineBGMode0Fast = function(backing, bg, start, end) {
+	// FreeGBA: fast path for the common case - 4bpp (multipalette==false),
+	// no mosaic, no windows/objwin, and blendMode 0. Then pushPixel() has no
+	// per-pixel side effects left to observe: objwin branches are dead, this
+	// layer never gets TARGET1 (blendMode 0, and alpha is the only thing that
+	// adds it in the mask build above), and palette.mix() is only needed for
+	// the TARGET2-against-existing-TARGET1 case kept below. Everything else
+	// keeps using drawScanlineBGMode0/pushPixel unchanged.
+	var video = bg.video;
+	var x;
+	var y = video.vcount;
+	var offset = start;
+	var xOff = bg.x;
+	var localY = y + bg.y;
+	var localYLo = localY & 0x7;
+	var screenBase = bg.screenBase;
+	var charBase = bg.charBase;
+	var size = bg.size;
+	var index = bg.index;
+	var map = video.sharedMap;
+	var mask = video.target2[index] | (bg.priority << 1) | video.BACKGROUND_MASK;
+	var yBase = (localY << 3) & 0x7C0;
+	if (size == 2) {
+		yBase += (localY << 3) & 0x800;
+	} else if (size == 3) {
+		yBase += (localY << 4) & 0x1000;
+	}
+	var xMask = (size & 1) ? 0x1FF : 0xFF;
+	// FreeGBA: read the palette per tile fetch (like pushPixel does) instead
+	// of caching it once per scanline. setBlendEnabled() can swap
+	// passthroughColors[layer] mid-scanline when a later layer changes the
+	// blend state, and a cached array would keep painting the old palette.
+	var palette = video.palette;
+	var colors = backing.color;
+	var stencil = backing.stencil;
+	var WRITTEN = video.WRITTEN_MASK;
+	var TARGET1 = video.TARGET1_MASK;
+	var TARGET2 = video.TARGET2_MASK;
+	var PRIORITY = video.PRIORITY_MASK;
+	var BACKGROUND = video.BACKGROUND_MASK;
+	video.accessMapMode0(screenBase, size, (start + xOff) & xMask, yBase, map);
+	var tileRow = video.accessTile(charBase, map.tile, !map.vflip ? localYLo : 7 - localYLo);
+	for (x = start; x < end; ++x) {
+		var localX = (x + xOff) & xMask;
+		var localXLo = localX & 0x7;
+		if (!localXLo) {
+			video.accessMapMode0(screenBase, size, localX, yBase, map);
+			tileRow = video.accessTile(charBase, map.tile, !map.vflip ? localYLo : 7 - localYLo);
+			if (!tileRow) { x += 7; offset += 8; continue; }
+		}
+		var px = map.hflip ? 7 - localXLo : localXLo;
+		var ci = (tileRow >> (px << 2)) & 0xF;
+		if (ci) {
+			var pixel = palette.passthroughColors[index][ci | map.palette];
+			var oldStencil = stencil[offset];
+			var st;
+			if (!(oldStencil & WRITTEN)) {
+				st = WRITTEN | mask;
+			} else {
+				var mp = mask & PRIORITY;
+				var op = oldStencil & PRIORITY;
+				var highPriority = mp < op;
+				if (mp === op) highPriority = mask & BACKGROUND;
+				if (highPriority) {
+					st = WRITTEN | (mask & ~TARGET1);
+				} else if (mp > op) {
+					st = oldStencil & ~(TARGET1 | TARGET2);
+					if (mask & TARGET2 && oldStencil & TARGET1) {
+						pixel = video.palette.mix(video.blendB, pixel, video.blendA, colors[offset]);
+					} else { offset++; continue; }
+				} else { offset++; continue; }
+			}
+			colors[offset] = pixel;
+			stencil[offset] = st;
+		}
+		offset++;
 	}
 };
 
+// FreeGBA: 8bpp (multipalette) counterpart of the inline path above, for
+// blendMode 2/3 (or alpha). No windows, no objwin, no mosaic (see the
+// dispatcher). pushPixel would read (tileRow >> (x<<3)) & 0xFF per pixel;
+// the stencil logic is inlined the same way. Palette is read per pixel
+// like pushPixel does (see the note in drawScanlineBGMode0Fast).
+GameBoyAdvanceSoftwareRenderer.prototype.drawScanlineBGMode0Fast8 = function(backing, bg, start, end) {
+	var video = bg.video;
+	var y = video.vcount;
+	var offset = start;
+	var xOff = bg.x;
+	var localY = y + bg.y;
+	var localYLo = localY & 0x7;
+	var screenBase = bg.screenBase;
+	var charBase = bg.charBase;
+	var size = bg.size;
+	var index = bg.index;
+	var map = video.sharedMap;
+	var mask = video.target2[index] | (bg.priority << 1) | video.BACKGROUND_MASK;
+	if (video.blendMode == 1 && video.alphaEnabled) {
+		mask |= video.target1[index];
+	}
+	var yBase = (localY << 3) & 0x7C0;
+	if (size == 2) {
+		yBase += (localY << 3) & 0x800;
+	} else if (size == 3) {
+		yBase += (localY << 4) & 0x1000;
+	}
+	var xMask = (size & 1) ? 0x1FF : 0xFF;
+	var palette = video.palette;
+	var colors = backing.color;
+	var stencilArr = backing.stencil;
+	var WRITTEN = video.WRITTEN_MASK;
+	var TARGET1 = video.TARGET1_MASK;
+	var TARGET2 = video.TARGET2_MASK;
+	var PRIORITY = video.PRIORITY_MASK;
+	var BACKGROUND = video.BACKGROUND_MASK;
+	var blendA = video.blendA;
+	var blendB = video.blendB;
+	var isAlpha = (video.blendMode == 1);
+	video.accessMapMode0(screenBase, size, (start + xOff) & xMask, yBase, map);
+	var tileRow = video.accessTile(charBase, map.tile << 1, (!map.vflip ? localYLo : 7 - localYLo) << 1);
+	for (var x = start; x < end; ++x) {
+		var localX = (x + xOff) & xMask;
+		var localXLo = localX & 0x7;
+		if (!localXLo) {
+			video.accessMapMode0(screenBase, size, localX, yBase, map);
+		}
+		if (!(localXLo & 0x3)) {
+			tileRow = video.accessTile(charBase + (!!(localX & 0x4) == !map.hflip ? 4 : 0), map.tile << 1, (!map.vflip ? localYLo : 7 - localYLo) << 1);
+			if (!tileRow) {
+				x += 3;
+				offset += 4;
+				continue;
+			}
+		}
+		var pxX = map.hflip ? 7 - localXLo : localXLo;
+		var ci = (tileRow >> ((pxX & 0x3) << 3)) & 0xFF;
+		if (ci) {
+			var pixel = isAlpha ? palette.colors[index == 4 ? 1 : 0][ci] : palette.passthroughColors[index][ci];
+			var oldStencil = stencilArr[offset];
+			var st;
+			if (!(oldStencil & WRITTEN)) {
+				st = WRITTEN | mask;
+			} else {
+				var mp = mask & PRIORITY;
+				var op = oldStencil & PRIORITY;
+				var highPriority = mask & BACKGROUND;
+				if (mp !== op) {
+					highPriority = mp < op;
+				}
+				if (highPriority) {
+					if (mask & TARGET1 && oldStencil & TARGET2) {
+						pixel = palette.mix(blendA, pixel, blendB, colors[offset]);
+					}
+					st = WRITTEN | (mask & ~TARGET1);
+				} else if (mp > op) {
+					st = oldStencil & ~(TARGET1 | TARGET2);
+					if (mask & TARGET2 && oldStencil & TARGET1) {
+						pixel = palette.mix(blendB, pixel, blendA, colors[offset]);
+					} else {
+						offset++;
+						continue;
+					}
+				} else {
+					offset++;
+					continue;
+				}
+			}
+			colors[offset] = pixel;
+			stencilArr[offset] = st;
+		}
+		offset++;
+	}
+};
 GameBoyAdvanceSoftwareRenderer.prototype.drawScanlineBGMode0 = function(backing, bg, start, end) {
 	var video = this.video;
 	var x;
@@ -1514,7 +1811,21 @@ GameBoyAdvanceSoftwareRenderer.prototype.drawScanline = function(y) {
 		this.objwinActive = false;
 		if (!(this.win0 || this.win1 || this.objwin)) {
 			this.setBlendEnabled(layer.index, this.target1[layer.index], this.blendMode);
+		// FreeGBA: 4bpp BG in mode 0, no mosaic and no windows/objwin (this
+		// branch) with blendMode 0: draw inline. blendMode 0 means the
+		// palette is the normal one and mask never gains TARGET1, so this
+		// layer cannot be a semi-transparent blend source here.
+		if (layer.bg && !layer.multipalette && !layer.mosaic && !this.mosaic &&
+			this.blendMode === 0 && layer.drawScanline === this.bgModes[0]) {
+			this.drawScanlineBGMode0Fast(backing, layer, 0, this.HORIZONTAL_PIXELS);
+		} else if (layer.bg && layer.multipalette && !layer.mosaic && !this.mosaic &&
+			layer.drawScanline === this.bgModes[0]) {
+			// FreeGBA: 8bpp mode-0 background inline (blend 2/3 or alpha);
+			// windows/objwin/mosaic still take the original path above/below.
+			this.drawScanlineBGMode0Fast8(backing, layer, 0, this.HORIZONTAL_PIXELS);
+		} else {
 			layer.drawScanline(backing, layer, 0, this.HORIZONTAL_PIXELS);
+		}
 		} else {
 			firstStart = 0;
 			firstEnd = this.HORIZONTAL_PIXELS;
@@ -1578,24 +1889,42 @@ GameBoyAdvanceSoftwareRenderer.prototype.drawScanline = function(y) {
 };
 
 GameBoyAdvanceSoftwareRenderer.prototype.finishScanline = function(backing) {
-	var color;
-	var bd = this.palette.accessColor(this.LAYER_BACKDROP, 0);
-	var xx = this.vcount * this.HORIZONTAL_PIXELS * 4;
+	// FreeGBA: the previous version called convert16To32() once per pixel
+	// (240 calls per scanline) and re-read this.pixelData.data through three
+	// property lookups for every channel. The 15-bit to 8-bit expansion is
+	// inlined here and the backdrop colour is expanded once, because every
+	// unwritten pixel gets the same colour. Same output bytes.
+	var palette = this.palette;
+	var width = this.HORIZONTAL_PIXELS;
+	var data = this.pixelData.data;
+	var colors = backing.color;
+	var stencil = backing.stencil;
+	var bd = palette.passthroughColors[this.LAYER_BACKDROP][0];
+	var bdR = (bd & 0x001F) << 3;
+	var bdG = (bd & 0x03E0) >> 2;
+	var bdB = (bd & 0x7C00) >> 7;
+	var written = this.WRITTEN_MASK;
+	var target1 = this.TARGET1_MASK;
 	var isTarget2 = this.target2[this.LAYER_BACKDROP];
-	for (var x = 0; x < this.HORIZONTAL_PIXELS; ++x) {
-		if (backing.stencil[x] & this.WRITTEN_MASK) {
-			color = backing.color[x];
-			if (isTarget2 && backing.stencil[x] & this.TARGET1_MASK) {
-				color = this.palette.mix(this.blendA, color, this.blendB, bd);
+	var blendA = this.blendA;
+	var blendB = this.blendB;
+	var xx = this.vcount * width * 4;
+	for (var x = 0; x < width; ++x) {
+		var st = stencil[x];
+		if (st & written) {
+			var color = colors[x];
+			if (isTarget2 && st & target1) {
+				color = palette.mix(blendA, color, blendB, bd);
 			}
-			this.palette.convert16To32(color, this.sharedColor);
+			data[xx] = (color & 0x001F) << 3;
+			data[xx + 1] = (color & 0x03E0) >> 2;
+			data[xx + 2] = (color & 0x7C00) >> 7;
 		} else {
-			this.palette.convert16To32(bd, this.sharedColor);
+			data[xx] = bdR;
+			data[xx + 1] = bdG;
+			data[xx + 2] = bdB;
 		}
-		this.pixelData.data[xx++] = this.sharedColor[0];
-		this.pixelData.data[xx++] = this.sharedColor[1];
-		this.pixelData.data[xx++] = this.sharedColor[2];
-		xx++;
+		xx += 4;
 	}
 };
 

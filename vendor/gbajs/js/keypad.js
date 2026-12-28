@@ -166,7 +166,12 @@ GameBoyAdvanceKeypad.prototype.gamepadHandler = function(gamepad) {
 		value |= 1 << this.R;
 	}
 
-	this.currentDown = ~value & 0x3FF;
+	// FreeGBA: OR the gamepad state in instead of overwriting touch/keyboard
+	// state. pollGamepads() runs on every KEYINPUT read when a (virtual)
+	// gamepad is present, and assigning currentDown erased touch presses
+	// for most of each frame - buttons felt dead, only occasionally
+	// registering. Merging keeps touch/keyboard authoritative.
+	this.currentDown &= ~value & 0x3FF;
 	this.checkIRQ();
 };
 
