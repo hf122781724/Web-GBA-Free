@@ -58,7 +58,7 @@
     'quickVolumeValue', 'toastRegion', 'drawer', 'drawerBackdrop', 'drawerPanel', 'drawerClose',
     'drawerBody', 'drawerBack', 'drawerTitle', 'drawerSubtitle', 'drawerTitleIcon', 'appVersion',
     'fpsBadge', 'simFps', 'drawFps', 'romSelect', 'loadSelectedBtn', 'romMeta', 'openRomBtn', 'scanRomsBtn', 'autoLoadToggle',
-    'languageSelect', 'orientationControl', 'editLayoutBtn', 'controlsToggle', 'smoothingToggle', 'showFpsToggle', 'maxFpsControl', 'maxFpsBadge', 'resetKeysBtn',
+    'languageSelect', 'orientationControl', 'editLayoutBtn', 'controlsToggle', 'vibrationToggle', 'smoothingToggle', 'showFpsToggle', 'maxFpsControl', 'maxFpsBadge', 'resetKeysBtn',
     'keyboardToggle', 'keymapList', 'speedSummary', 'soundToggle', 'volumeRange', 'volumeValue',
     'runStateBadge', 'screenshotBtn',
     'exportSaveBtn', 'importSaveBtn', 'romInput', 'saveInput',
@@ -70,21 +70,33 @@
     'memWidth', 'memFilter', 'memRadix', 'memValue', 'memSearchError', 'memSearchBtn', 'memResetBtn',
     'memSearchInfo', 'memSearchBadge', 'memResults', 'memWatchCount', 'memWatchList',
     'memAddAddr', 'memAddSize', 'memAddBtn',
-    'buttonOpacityRange', 'buttonOpacityValue', 'buttonOpacityList', 'buttonOpacityReset'
+    'buttonOpacityRange', 'buttonOpacityValue', 'buttonOpacityList', 'buttonOpacityReset',
+    // FreeGBA: launcher (ROM library shown first) + its upload / cover inputs.
+    'launcher', 'launcherVersion', 'launcherUploadBtn', 'launcherCloseBtn', 'launcherEmpty', 'launcherEmptyUpload',
+    'launcherRomInput', 'launcherNote', 'romGrid', 'coverInput', 'romMenu', 'menuLibrary',
+    // FreeGBA: in-page confirmation dialog (delete ROM etc.).
+    'confirmModal', 'confirmBackdrop', 'confirmIcon', 'confirmTitle', 'confirmName', 'confirmText', 'confirmCancel', 'confirmOk',
+    // FreeGBA: in-page rename dialog.
+    'renameModal', 'renameBackdrop', 'renameForm', 'renameTitle', 'renameHint', 'renameInput', 'renameError', 'renameCancel', 'renameOk',
+    // FreeGBA: launch transition layer (card spin/zoom -> black -> game).
+    'launchFx', 'launchBg', 'launchBlack', 'launchFlyer'
   ].forEach(function (id) { els[id] = $(id); });
 
   // FreeGBA: show the shared cache-bust version (?v= in index.html) next to
   // the menu subtitle. It is read from a loaded script URL, so bumping the
   // version for an update (see README) updates this badge automatically.
   (function fillAppVersion() {
-    if (!els.appVersion) return;
+    if (!els.appVersion && !els.launcherVersion) return;
     var version = null;
     var scripts = document.querySelectorAll('script[src]');
     for (var i = 0; i < scripts.length && !version; i++) {
       var m = /[?&]v=([^&s"']+)/.exec(scripts[i].getAttribute('src') || '');
       if (m) version = m[1];
     }
-    if (version) els.appVersion.textContent = 'v' + version;
+    if (version) {
+      if (els.appVersion) els.appVersion.textContent = 'v' + version;
+      if (els.launcherVersion) els.launcherVersion.textContent = 'v' + version;
+    }
   })();
 
   var state = {
@@ -113,6 +125,17 @@
     localRoms: [],
     scanDone: false,
     scanError: false,
+    // FreeGBA: launcher (ROM library) state. cachedRoms = opaque ROMs kept in
+    // IndexedDB ({id,name,size,updatedAt}); covers = data URL per rom key.
+    launcherOpen: true,
+    cachedRoms: [],
+    covers: {},
+    // FreeGBA: custom display names for library cards, keyed like covers.
+    names: {},
+    renameEntry: null,
+    coverTarget: null,
+    romMenuKey: null,
+    launcherNoteTimer: 0,
     sources: {},
     held: {},
     pendingRelease: {},
@@ -228,6 +251,223 @@
     state.overlayHandler = null;
   }
 
+  /* ------------------------------------------------------ launch transition */
+
+  // FreeGBA: launching a game from a library card plays a short cinematic.
+  // The card spins and zooms toward the viewer while the library background
+  // darkens, the viewport is black while the ROM loads, and the black layer
+  // then fades away to reveal the running game. This takes about one second:
+  // the card flies for 0.46s, black is fully in at 0.50s and held until 0.62s,
+  // then a 0.36s fade reveals the game. If the ROM needs longer to load, the
+  // black layer simply stays until the game is ready. The transition always
+  // plays in full: it is deliberately NOT skipped when the system/browser
+  // reports prefers-reduced-motion (headless browsers, remote desktop and
+  // Windows with "animation effects" off all report reduce by default).
+  var LAUNCH_FX = { spin: 460, blackAt: 260, blackFade: 240, hold: 120, fadeOut: 360 };
+  var launchFx = { active: false, ready: false, revealing: false, token: 0, timers: [], startAt: 0, readyAt: 0 };
+
+  function launchFxNow() {
+    return (window.performance && window.performance.now) ? window.performance.now() : Date.now();
+  }
+
+  function clearLaunchFxTimers() {
+    launchFx.timers.forEach(function (id) { window.clearTimeout(id); });
+    launchFx.timers = [];
+  }
+
+  function resetLaunchFxLayer() {
+    if (els.launchFlyer) {
+      els.launchFlyer.innerHTML = '';
+      els.launchFlyer.style.left = '';
+      els.launchFlyer.style.top = '';
+      els.launchFlyer.style.width = '';
+      els.launchFlyer.style.height = '';
+      els.launchFlyer.style.removeProperty('--fx-dx');
+      els.launchFlyer.style.removeProperty('--fx-dy');
+      els.launchFlyer.style.removeProperty('--fx-scale');
+    }
+    if (els.launchFx) {
+      els.launchFx.classList.remove('is-active', 'is-black', 'is-revealing', 'is-fly');
+      els.launchFx.hidden = true;
+    }
+  }
+
+  // Instantly removes every trace of the transition (back to the library,
+  // load failure, or before a new launch starts).
+  function cancelLaunchFx() {
+    launchFx.token++;
+    launchFx.active = false;
+    launchFx.ready = false;
+    launchFx.revealing = false;
+    clearLaunchFxTimers();
+    resetLaunchFxLayer();
+  }
+
+  function finishLaunchFx(token) {
+    if (token !== launchFx.token) return;
+    launchFx.active = false;
+    launchFx.ready = false;
+    launchFx.revealing = false;
+    clearLaunchFxTimers();
+    resetLaunchFxLayer();
+  }
+
+  function revealLaunchFx() {
+    if (!launchFx.active || launchFx.revealing) return;
+    launchFx.revealing = true;
+    var token = launchFx.token;
+    // Black must be fully in (and briefly held) before it fades out.
+    var wait = Math.max(0, launchFx.readyAt - launchFxNow());
+    var startReveal = function () {
+      if (token !== launchFx.token || !els.launchFx) return;
+      els.launchFx.classList.add('is-revealing');
+      launchFx.timers.push(window.setTimeout(function () {
+        finishLaunchFx(token);
+      }, LAUNCH_FX.fadeOut + 30));
+    };
+    if (wait <= 0) startReveal();
+    else launchFx.timers.push(window.setTimeout(startReveal, wait));
+  }
+
+  // Called by loadRomBuffer once the ROM is loaded and the engine has started.
+  function launchFxReady() {
+    if (!launchFx.active || launchFx.ready) return;
+    launchFx.ready = true;
+    revealLaunchFx();
+  }
+
+  // FreeGBA: the emulator's frame loop is the heaviest thing on the main
+  // thread, so when a game is started from a library card its engine start is
+  // postponed until the black layer is fully in. The card flight and the
+  // fade-to-black then play without the emulator competing for frames.
+  // Returns true when the start has been scheduled by the transition.
+  function launchFxStartEngine() {
+    if (!launchFx.active) return false;
+    var token = launchFx.token;
+    var at = launchFx.startAt + LAUNCH_FX.blackAt + LAUNCH_FX.blackFade;
+    var wait = Math.max(0, at - launchFxNow());
+    launchFx.timers.push(window.setTimeout(function () {
+      if (token !== launchFx.token || !launchFx.active) return;
+      if (!state.romReady || state.launcherOpen) return;
+      startEngine();
+      launchFxReady();
+    }, wait));
+    return true;
+  }
+
+  // FreeGBA: haptic tick for taps — launching a ROM and pressing the virtual
+  // D-pad / A / B / L / R / Select / Start buttons. 100 ms each; devices
+  // without the Vibration API simply do nothing, and the switch in Settings
+  // ("按键震动") turns it off.
+  var HAPTIC_MS = 100;
+  function vibrateTap() {
+    try {
+      if (!state.settings.vibration) return;
+      if (navigator.vibrate) navigator.vibrate(HAPTIC_MS);
+    } catch (error) { /* ignore */ }
+  }
+
+  // FreeGBA: a short click (img/nintendo-switch-click.mp3) plays together
+  // with the start of the card spin. The audio element is created lazily on
+  // the click gesture (which is what lets the browser start playback); any
+  // failure is ignored so a missing/blocked sound never breaks launching.
+  var launchSfx = null;
+  function ensureLaunchSfx() {
+    if (!launchSfx) {
+      try {
+        launchSfx = new Audio('img/nintendo-switch-click.mp3');
+        launchSfx.preload = 'auto';
+        launchSfx.volume = 0.9;
+      } catch (error) { launchSfx = null; }
+    }
+    return launchSfx;
+  }
+
+  // Loaded once at start-up (see boot) so the very first click is instant.
+  function prewarmLaunchSfx() {
+    ensureLaunchSfx();
+  }
+
+  function playLaunchSfx() {
+    try {
+      var sfx = ensureLaunchSfx();
+      if (!sfx) return;
+      try { sfx.currentTime = 0; } catch (error) { /* not seekable yet */ }
+      var started = sfx.play();
+      if (started && typeof started.catch === 'function') {
+        started.catch(function () { /* playback blocked; the transition still plays */ });
+      }
+    } catch (error) { /* sound is optional */ }
+  }
+
+  function startLaunchFx(entry) {
+    if (!els.launchFx || !els.launchBlack) return;
+    cancelLaunchFx();
+    var token = ++launchFx.token;
+    var now = launchFxNow();
+    launchFx.active = true;
+    launchFx.ready = false;
+    launchFx.revealing = false;
+    launchFx.startAt = now;
+    launchFx.readyAt = now + (LAUNCH_FX.blackAt + LAUNCH_FX.blackFade + LAUNCH_FX.hold);
+    els.launchFx.hidden = false;
+    els.launchFx.classList.add('is-active');
+
+    // 1. Card flyer: a copy of the clicked card that spins and zooms.
+    var card = null;
+    var cards = els.romGrid ? els.romGrid.querySelectorAll('.rom-card') : [];
+    for (var i = 0; i < cards.length; i++) {
+      if (entry && cards[i].getAttribute('data-rom-key') === entry.key) { card = cards[i]; break; }
+    }
+    var src = card ? card.querySelector('.rom-open') : null;
+    if (src && els.launchFlyer && typeof els.launchFlyer.animate === 'function') {
+      // Logical rect/viewport: the same as the physical ones unless the whole
+      // page is turned 90° (html.fg-rot-cw / .fg-rot-ccw). The flyer lives
+      // inside the turned body, so it has to be placed in those coordinates.
+      var rect = logicalRect(src.getBoundingClientRect());
+      if (rect.width > 0 && rect.height > 0) {
+        var visual = document.createElement('div');
+        visual.className = 'rom-open launch-visual';
+        visual.innerHTML = src.innerHTML;
+        els.launchFlyer.innerHTML = '';
+        els.launchFlyer.appendChild(visual);
+        els.launchFlyer.style.left = rect.left + 'px';
+        els.launchFlyer.style.top = rect.top + 'px';
+        els.launchFlyer.style.width = rect.width + 'px';
+        els.launchFlyer.style.height = rect.height + 'px';
+        var logical = logicalViewport();
+        var vw = logical.width;
+        var vh = logical.height;
+        // Scale until the card just covers the viewport (it fades out before
+        // growing any bigger, which keeps the animated layer small and cheap).
+        var scale = Math.max(vw / rect.width, vh / rect.height) * 1.12;
+        var dx = vw / 2 - (rect.left + rect.width / 2);
+        var dy = vh / 2 - (rect.top + rect.height / 2);
+        // The flight is a pure CSS animation (launchFly + launchTurn in
+        // css/app.css) driven by these custom properties: the flyer glides to
+        // the centre and zooms in while the card itself spins around its
+        // vertical axis (one continuous left-to-right turn, no wobble).
+        // Only transform/opacity are animated, so it runs on the compositor
+        // thread instead of the main thread.
+        els.launchFlyer.style.setProperty('--fx-dx', dx.toFixed(1) + 'px');
+        els.launchFlyer.style.setProperty('--fx-dy', dy.toFixed(1) + 'px');
+        els.launchFlyer.style.setProperty('--fx-scale', scale.toFixed(3));
+        els.launchFx.classList.add('is-fly');
+        launchFx.timers.push(window.setTimeout(function () {
+          if (token !== launchFx.token) return;
+          els.launchFx.classList.remove('is-fly');
+          els.launchFlyer.innerHTML = '';
+        }, LAUNCH_FX.spin + 20));
+      }
+    }
+
+    // 2. Background fades to black while the card is still flying.
+    launchFx.timers.push(window.setTimeout(function () {
+      if (token !== launchFx.token) return;
+      els.launchFx.classList.add('is-black');
+    }, LAUNCH_FX.blackAt));
+  }
+
   /* ---------------------------------------------------------------- engine */
 
   /* Video presentation.  GBA.js draws every frame into gba.indirectCanvas
@@ -272,7 +512,10 @@
   function resizeScreenBacking() {
     var canvas = els.screen;
     if (!canvas) return;
-    var rect = canvas.getBoundingClientRect();
+    // FreeGBA: measure in the page's own (logical) axes. When the page is
+    // turned 90° the physical bounding box has width and height swapped, and
+    // sizing the backing store from it would draw the 3:2 picture stretched.
+    var rect = logicalRect(canvas.getBoundingClientRect());
     var dpr = Math.min(window.devicePixelRatio || 1, 3);
     var w = Math.round(rect.width * dpr);
     var h = Math.round(rect.height * dpr);
@@ -289,6 +532,17 @@
       canvas.height = h;
     }
     presentFrame();
+  }
+
+  // FreeGBA: the canvas box can change without a window resize event (the
+  // browser's URL bar hiding changes dvh, a turned page swaps its metrics,
+  // ...). Watch the element itself so the backing store always matches it.
+  function observeScreenSize() {
+    if (typeof window.ResizeObserver !== 'function' || !els.screen || state.screenSizeObserver) return;
+    state.screenSizeObserver = new window.ResizeObserver(function () {
+      scheduleScreenResize();
+    });
+    state.screenSizeObserver.observe(els.screen);
   }
 
   function scheduleScreenResize() {
@@ -491,7 +745,7 @@
 
   function startEngine() {
     var gba = state.gba;
-    if (!gba || !state.romReady) return;
+    if (!gba || !state.romReady || state.launcherOpen) return;
     stopEngine();
     state.running = true;
     state.paused = false;
@@ -549,8 +803,8 @@
   function togglePause() {
     unlockAudio();
     if (!state.romReady) {
-      toast(T('toast.loadRomFirst'));
-      openDrawer('games');
+      showLauncher();
+      launcherNote(T('toast.loadRomFirst'), true);
       return;
     }
     if (state.running) {
@@ -573,7 +827,8 @@
   }
 
   function openRomPicker() {
-    openDrawer('games');
+    // FreeGBA: 'choose ROM' now goes back to the launcher (the ROM library).
+    showLauncher();
   }
 
   function restartGameHard() {
@@ -1106,6 +1361,203 @@
 
   /* ---------------------------------------------------------- orientation */
 
+  /* ------------------------------------------ whole-page rotation fallback */
+
+  // See the comment above html.fg-rot-cw in css/app.css. An explicitly chosen
+  // 横屏 / 竖屏 ("landscape" / "portrait") first asks the browser to rotate the
+  // real screen (Screen Orientation API); when that is missing, rejected, or
+  // resolves without the viewport following (WeChat, most webviews, desktop
+  // windows, ...) the page itself is turned 90° so the chosen layout still
+  // gets a viewport with the right shape. "跟随屏幕" (auto) never turns it.
+  var LOCK_FALLBACK_MS = 350;   // how long a hanging lock() gets before we turn the page
+  var LOCK_SETTLE_MS = 260;     // how long the viewport gets to follow a resolved lock()
+  var pageRotation = { mode: '', want: null, lock: 'idle', token: 0, timer: 0 };
+
+  function desiredOrientationSetting() {
+    var forced = state.forcedOrientation;
+    if (forced === 'landscape' || forced === 'portrait') return forced;
+    var setting = state.settings.orientation;
+    if (setting === 'landscape' || setting === 'portrait') return setting;
+    return null;
+  }
+
+  function physicalOrientation() {
+    var w = window.innerWidth || document.documentElement.clientWidth || 0;
+    var h = window.innerHeight || document.documentElement.clientHeight || 0;
+    return w > h ? 'landscape' : 'portrait';
+  }
+
+  function setRotationMetrics() {
+    var w = window.innerWidth || document.documentElement.clientWidth || 0;
+    var h = window.innerHeight || document.documentElement.clientHeight || 0;
+    // The turned body is laid out as wide as the physical viewport is tall.
+    var lw = h;
+    var lh = w;
+    var root = document.documentElement;
+    root.style.setProperty('--vw', (lw / 100).toFixed(3) + 'px');
+    root.style.setProperty('--vh', (lh / 100).toFixed(3) + 'px');
+    root.style.setProperty('--vmin', (Math.min(lw, lh) / 100).toFixed(3) + 'px');
+  }
+
+  function setPageRotationMode(mode) {
+    var root = document.documentElement;
+    if (mode !== 'cw' && mode !== 'ccw') mode = '';
+    if (mode === pageRotation.mode) {
+      if (mode) setRotationMetrics();
+      return;
+    }
+    pageRotation.mode = mode;
+    root.classList.toggle('fg-rot-cw', mode === 'cw');
+    root.classList.toggle('fg-rot-ccw', mode === 'ccw');
+    if (mode) {
+      setRotationMetrics();
+    } else {
+      root.style.removeProperty('--vw');
+      root.style.removeProperty('--vh');
+      root.style.removeProperty('--vmin');
+    }
+    // The frame under the fingers changed: drop held buttons and menus, then
+    // let the canvas backing store follow the new on-screen size.
+    if (state.running) releaseAllKeys();
+    closeRomMenu();
+    scheduleScreenResize();
+  }
+
+  // Logical viewport (CSS px): the physical one unless the page is turned.
+  function logicalViewport() {
+    var w = window.innerWidth || document.documentElement.clientWidth || 1024;
+    var h = window.innerHeight || document.documentElement.clientHeight || 768;
+    if (pageRotation.mode) return { width: h, height: w };
+    return { width: w, height: h };
+  }
+
+  // Physical clientX/clientY -> the page's own (logical) coordinates.
+  // cw : logical origin = physical top-right  (lx = py, ly = W - px)
+  // ccw: logical origin = physical bottom-left (lx = H - py, ly = px)
+  function toLogicalPoint(x, y) {
+    var mode = pageRotation.mode;
+    if (!mode) return { x: x, y: y };
+    var w = window.innerWidth || document.documentElement.clientWidth || 0;
+    var h = window.innerHeight || document.documentElement.clientHeight || 0;
+    if (mode === 'cw') return { x: y, y: w - x };
+    return { x: h - y, y: x };
+  }
+
+  // Axis-aligned rect in logical coordinates from getBoundingClientRect().
+  function logicalRect(rect) {
+    if (!pageRotation.mode) return { left: rect.left, top: rect.top, width: rect.width, height: rect.height };
+    var a = toLogicalPoint(rect.left, rect.top);
+    var b = toLogicalPoint(rect.right, rect.bottom);
+    var left = Math.min(a.x, b.x);
+    var top = Math.min(a.y, b.y);
+    return { left: left, top: top, width: Math.abs(b.x - a.x), height: Math.abs(b.y - a.y) };
+  }
+
+  // Physical movement vector -> logical movement vector.
+  function toLogicalDelta(dx, dy) {
+    var mode = pageRotation.mode;
+    if (mode === 'cw') return { x: dy, y: -dx };
+    if (mode === 'ccw') return { x: -dy, y: dx };
+    return { x: dx, y: dy };
+  }
+
+  function syncScreenRotation() {
+    var want = desiredOrientationSetting();
+    var phys = physicalOrientation();
+    var screenApi = window.screen && window.screen.orientation ? window.screen.orientation : null;
+    var canLock = !!(screenApi && typeof screenApi.lock === 'function');
+
+    if (want !== pageRotation.want) {
+      pageRotation.token++;
+      window.clearTimeout(pageRotation.timer);
+      pageRotation.timer = 0;
+      // A new choice starts from a clean slate: release any earlier lock
+      // (going back to "auto" keeps it released).
+      if (pageRotation.want && screenApi && typeof screenApi.unlock === 'function') {
+        try { screenApi.unlock(); } catch (error) { /* ignore */ }
+      }
+      pageRotation.want = want;
+      pageRotation.lock = 'idle';
+    }
+
+    if (!want) {
+      setPageRotationMode('');
+      return;
+    }
+
+    var turn = want === 'landscape' ? 'cw' : 'ccw';
+
+    if (phys === want) {
+      // The screen is already in the chosen shape (turned by hand, or the
+      // real rotation worked). Never keep a page rotation in that case.
+      setPageRotationMode('');
+      return;
+    }
+
+    if (pageRotation.lock === 'idle') {
+      if (!canLock) {
+        pageRotation.lock = 'failed';
+        setPageRotationMode(turn);
+        return;
+      }
+      pageRotation.lock = 'pending';
+      var token = pageRotation.token;
+      // If lock() hangs, turn the page anyway so the choice does something.
+      pageRotation.timer = window.setTimeout(function () {
+        if (token !== pageRotation.token || pageRotation.lock !== 'pending') return;
+        pageRotation.timer = 0;
+        if (physicalOrientation() === want) { pageRotation.lock = 'granted'; return; }
+        pageRotation.lock = 'failed';
+        setPageRotationMode(turn);
+      }, LOCK_FALLBACK_MS);
+      var request = null;
+      try { request = screenApi.lock(want); } catch (error) { request = null; }
+      if (!request || typeof request.then !== 'function') {
+        window.clearTimeout(pageRotation.timer);
+        pageRotation.timer = 0;
+        pageRotation.lock = 'failed';
+        setPageRotationMode(turn);
+        return;
+      }
+      request.then(function () {
+        if (token !== pageRotation.token || pageRotation.lock !== 'pending') return;
+        // lock() resolved: normally the screen just rotated and the resize
+        // event clears everything. A few environments resolve without turning
+        // anything, so check after a moment whether the viewport followed.
+        window.clearTimeout(pageRotation.timer);
+        pageRotation.timer = window.setTimeout(function () {
+          if (token !== pageRotation.token || pageRotation.lock !== 'pending') return;
+          pageRotation.timer = 0;
+          if (physicalOrientation() === want) { pageRotation.lock = 'granted'; setPageRotationMode(''); return; }
+          pageRotation.lock = 'failed';
+          setPageRotationMode(turn);
+        }, LOCK_SETTLE_MS);
+      }, function () {
+        if (token !== pageRotation.token || pageRotation.lock !== 'pending') return;
+        window.clearTimeout(pageRotation.timer);
+        pageRotation.timer = 0;
+        pageRotation.lock = 'failed';
+        // Even a rejected lock may have rotated the screen on some devices.
+        setPageRotationMode(physicalOrientation() === want ? '' : turn);
+      });
+      return;
+    }
+
+    if (pageRotation.lock === 'failed') {
+      setPageRotationMode(turn);
+      return;
+    }
+    if (pageRotation.lock === 'granted') {
+      // The lock claimed the screen, yet the viewport has the other shape
+      // again (it no longer applies): stop trusting it and turn the page.
+      pageRotation.lock = 'failed';
+      setPageRotationMode(turn);
+      return;
+    }
+    // lock === 'pending' while the screen is still the wrong way round: the
+    // fallback timer above will decide if the real rotation never arrives.
+  }
+
   function computeOrientation() {
     if (state.forcedOrientation) return state.forcedOrientation;
     var setting = state.settings.orientation;
@@ -1128,6 +1580,7 @@
       applyLayout();
       updateEditBar();
     }
+    syncScreenRotation();
     updateOrientationUI();
     scheduleScreenResize();
   }
@@ -1291,12 +1744,16 @@
     e.preventDefault();
     selectControl(id);
 
-    var field = els.controls.getBoundingClientRect();
+    // Logical rect/point: identical to the physical ones unless the whole
+    // page is turned 90°, in which case dragging must still follow the finger
+    // along the page's own axes.
+    var field = logicalRect(els.controls.getBoundingClientRect());
     if (!field.width || !field.height) return;
     var pos = layoutFor(id);
     var pointerId = e.pointerId;
-    var startX = e.clientX;
-    var startY = e.clientY;
+    var start = toLogicalPoint(e.clientX, e.clientY);
+    var startX = start.x;
+    var startY = start.y;
     var originX = pos.x;
     var originY = pos.y;
     var snapX = guideCandidates('x', id);
@@ -1310,8 +1767,9 @@
     function move(ev) {
       if (ev.pointerId !== pointerId) return;
       ev.preventDefault();
-      var rawX = C.clamp(originX + ((ev.clientX - startX) / field.width) * 100, 3, 97);
-      var rawY = C.clamp(originY + ((ev.clientY - startY) / field.height) * 100, 3, 97);
+      var at = toLogicalPoint(ev.clientX, ev.clientY);
+      var rawX = C.clamp(originX + ((at.x - startX) / field.width) * 100, 3, 97);
+      var rawY = C.clamp(originY + ((at.y - startY) / field.height) * 100, 3, 97);
       var snappedX = snapGuide(rawX, snapX);
       var snappedY = snapGuide(rawY, snapY);
       pos.x = snappedX.value;
@@ -1547,8 +2005,13 @@
     var rect = dpad.getBoundingClientRect();
     var side = Math.min(rect.width, rect.height);
     if (!side) return [];
-    var dx = x - (rect.left + rect.width / 2);
-    var dy = y - (rect.top + rect.height / 2);
+    // Pointer and rect are both in physical client coordinates. When the
+    // whole page is turned 90° the pad is turned with it, so rotate the
+    // offset back into the page's axes before reading LEFT/RIGHT/UP/DOWN —
+    // otherwise the arm that looks like "up" would press a sideways one.
+    var delta = toLogicalDelta(x - (rect.left + rect.width / 2), y - (rect.top + rect.height / 2));
+    var dx = delta.x;
+    var dy = delta.y;
     if (Math.sqrt(dx * dx + dy * dy) > side * PAD_OUTSIDE) return [];
     var engage = side * PAD_ENGAGE;
     var dead = side * PAD_DEAD;
@@ -1692,6 +2155,7 @@
     }
     pointerTrackers[e.pointerId] = tracker;
     setTrackerButtons(tracker, first);
+    vibrateTap();
     unlockAudioSafe();
   }
 
@@ -1747,6 +2211,11 @@
     }
 
     if (e.code === 'Escape' || e.key === 'Escape') {
+      if (state.romMenuKey) {
+        e.preventDefault();
+        closeRomMenu();
+        return;
+      }
       if (state.drawerOpen) {
         e.preventDefault();
         if (state.menuView !== 'main') goBackMenu(); else closeDrawer();
@@ -1888,6 +2357,703 @@
     try { return decodeURIComponent(raw); } catch (error) { return raw; }
   }
 
+  /* ------------------------------------------------------ launcher / cache */
+
+  // FreeGBA: the page opens on a ROM library (launcher) instead of the
+  // emulator. ROMs picked by the user are kept in IndexedDB (store "roms")
+  // so they can be started again without picking the file; covers live in
+  // "covers", keyed by the lower-cased ROM file name so cached entries and
+  // rom/ folder entries share the same artwork.
+  function romKey(name) {
+    return String(name || '').trim().toLowerCase();
+  }
+
+  function launcherNote(text, isError) {
+    if (!els.launcherNote) return;
+    els.launcherNote.textContent = text || '';
+    els.launcherNote.hidden = !text;
+    els.launcherNote.classList.toggle('is-error', !!isError);
+    if (state.launcherNoteTimer) window.clearTimeout(state.launcherNoteTimer);
+    if (text) {
+      state.launcherNoteTimer = window.setTimeout(function () {
+        els.launcherNote.hidden = true;
+        state.launcherNoteTimer = 0;
+      }, 2600);
+    }
+  }
+
+  // Reads the cached ROM list (metadata only: the buffers stay in IndexedDB
+  // until a game is started) and every custom cover.
+  function loadRomCache() {
+    if (saveStore.memOnly) {
+      state.cachedRoms = [];
+      state.covers = {};
+      state.names = {};
+      return Promise.resolve();
+    }
+    var metaPromise = openSaveDb().then(function (db) {
+      return new Promise(function (resolve, reject) {
+        var out = [];
+        var tx = db.transaction('roms', 'readonly');
+        var req = tx.objectStore('roms').openCursor();
+        req.onsuccess = function () {
+          var cursor = req.result;
+          if (!cursor) { resolve(out); return; }
+          var v = cursor.value || {};
+          if (v.id) out.push({ id: v.id, name: v.name || v.id, size: v.size || 0, updatedAt: v.updatedAt || 0 });
+          cursor.continue();
+        };
+        req.onerror = function () { reject(req.error); };
+      });
+    }).catch(function (error) {
+      console.warn('[FreeGBA] rom cache unavailable', error);
+      return [];
+    });
+    var coversPromise = idbOp('covers', 'readonly', function (store) { return store.getAll(); }).catch(function () { return []; });
+    var namesPromise = idbOp('names', 'readonly', function (store) { return store.getAll(); }).catch(function () { return []; });
+    return Promise.all([metaPromise, coversPromise, namesPromise]).then(function (results) {
+      state.cachedRoms = (results[0] || []).sort(function (a, b) { return (b.updatedAt || 0) - (a.updatedAt || 0); });
+      state.covers = {};
+      (results[1] || []).forEach(function (row) {
+        if (row && row.id && typeof row.dataUrl === 'string' && row.dataUrl) state.covers[row.id] = row.dataUrl;
+      });
+      state.names = {};
+      (results[2] || []).forEach(function (row) {
+        if (row && row.id && typeof row.name === 'string' && row.name) state.names[row.id] = row.name;
+      });
+    });
+  }
+
+  function storeCachedRom(name, buffer) {
+    var key = romKey(name);
+    if (!key || !buffer || saveStore.memOnly) return Promise.resolve(false);
+    var copy;
+    try { copy = buffer.slice(0); } catch (error) { return Promise.resolve(false); }
+    var rec = { id: key, name: name, size: copy.byteLength || 0, updatedAt: Date.now(), buffer: copy };
+    return idbOp('roms', 'readwrite', function (store) { return store.put(rec); }).then(function () {
+      state.cachedRoms = (state.cachedRoms || []).filter(function (c) { return c.id !== key; });
+      state.cachedRoms.unshift({ id: key, name: name, size: rec.size, updatedAt: rec.updatedAt });
+      return true;
+    }).catch(function (error) {
+      console.warn('[FreeGBA] rom could not be saved to browser storage', error);
+      return false;
+    });
+  }
+
+  function readFileBuffer(file) {
+    return new Promise(function (resolve, reject) {
+      var reader = new FileReader();
+      reader.onload = function () { resolve(reader.result); };
+      reader.onerror = function () { reject(new Error(T('rom.browserUnreadable'))); };
+      reader.readAsArrayBuffer(file);
+    });
+  }
+
+  // FreeGBA: adding a ROM from the library (upload button, empty-state button,
+  // or dropping a file onto the library) only stores it and shows its card.
+  // The game is started later, when its card is clicked.
+  function addRomToLibrary(file) {
+    if (!file) return Promise.resolve(false);
+    if (/\.(rar|7z|gz)$/i.test(file.name)) {
+      launcherNote(T('launcher.addFailed', { name: file.name, message: T('overlay.unpackFirst.text', { name: file.name }) }), true);
+      return Promise.resolve(false);
+    }
+    launcherNote(T('launcher.adding', { name: file.name }));
+    return readFileBuffer(file).then(function (buffer) {
+      if (/\.zip$/i.test(file.name) || looksLikeZip(buffer)) {
+        return extractZipRom(buffer).then(function (rom) {
+          return { name: rom.name, buffer: rom.buffer };
+        });
+      }
+      return { name: file.name, buffer: buffer };
+    }).then(function (rom) {
+      if (!rom.buffer || rom.buffer.byteLength < 0xC0) throw new Error(T('rom.tooSmall'));
+      if (new Uint8Array(rom.buffer, 0, 0xC0)[0xB2] !== 0x96) throw new Error(T('rom.invalid'));
+      var key = romKey(rom.name);
+      // A file with the same name already lives in rom/ -> the library shows
+      // that local card instead, so there is no need for a second hidden copy.
+      var inFolder = (state.localRoms || []).some(function (f) { return romKey(f.name) === key; });
+      if (inFolder) return { name: rom.name };
+      return storeCachedRom(rom.name, rom.buffer).then(function (saved) {
+        if (!saved) throw new Error(T('launcher.cacheUnavailable'));
+        return { name: rom.name };
+      });
+    }).then(function (result) {
+      populateRomSelect();
+      renderLauncher();
+      launcherNote(T('launcher.added', { name: result.name }));
+      return true;
+    }).catch(function (error) {
+      console.warn('[FreeGBA] could not add rom to library', error);
+      launcherNote(T('launcher.addFailed', { name: file.name, message: (error && error.message) || T('rom.invalid') }), true);
+      return false;
+    });
+  }
+
+  function readCachedRom(key) {
+    return idbOp('roms', 'readonly', function (store) { return store.get(key); });
+  }
+
+  function deleteCachedRom(key) {
+    state.cachedRoms = (state.cachedRoms || []).filter(function (c) { return c.id !== key; });
+    delete state.covers[key];
+    delete state.names[key];
+    if (state.settings.lastRom === 'cache:' + key) {
+      state.settings.lastRom = null;
+      persist();
+    }
+    if (saveStore.memOnly) return Promise.resolve();
+    return idbOp('roms', 'readwrite', function (store) { return store.delete(key); }).then(function () {
+      return Promise.all([
+        idbOp('covers', 'readwrite', function (store) { return store.delete(key); }),
+        idbOp('names', 'readwrite', function (store) { return store.delete(key); })
+      ]);
+    }).catch(function (error) {
+      console.warn('[FreeGBA] could not remove cached rom', error);
+    });
+  }
+
+  function storeCover(key, dataUrl) {
+    if (!key || !dataUrl) return Promise.resolve();
+    state.covers[key] = dataUrl;
+    if (saveStore.memOnly) return Promise.resolve();
+    return idbOp('covers', 'readwrite', function (store) { return store.put({ id: key, dataUrl: dataUrl }); }).catch(function (error) {
+      console.warn('[FreeGBA] cover could not be saved', error);
+    });
+  }
+
+  function removeCover(key) {
+    delete state.covers[key];
+    if (saveStore.memOnly) return Promise.resolve();
+    return idbOp('covers', 'readwrite', function (store) { return store.delete(key); }).catch(function (error) {
+      console.warn('[FreeGBA] cover could not be removed', error);
+    });
+  }
+
+  // FreeGBA: custom display names ("Rename" in the card menu). Like covers
+  // they are stored per card key, so a renamed card shows only this name
+  // instead of the ROM file name; the files themselves are never touched.
+  function displayNameOf(entry) {
+    if (!entry) return '';
+    var custom = state.names ? state.names[entry.key] : '';
+    return custom || entry.name;
+  }
+
+  function storeDisplayName(key, name) {
+    if (!key || !name) return Promise.resolve();
+    state.names[key] = name;
+    if (saveStore.memOnly) return Promise.resolve();
+    return idbOp('names', 'readwrite', function (store) { return store.put({ id: key, name: name, updatedAt: Date.now() }); }).catch(function (error) {
+      console.warn('[FreeGBA] display name could not be saved', error);
+    });
+  }
+
+  function removeDisplayName(key) {
+    delete state.names[key];
+    if (saveStore.memOnly) return Promise.resolve();
+    return idbOp('names', 'readwrite', function (store) { return store.delete(key); }).catch(function (error) {
+      console.warn('[FreeGBA] display name could not be removed', error);
+    });
+  }
+
+  // Center-crops the picked picture to the 3:2 GBA frame and compresses it
+  // to a small JPEG data URL so covers fit comfortably in IndexedDB.
+  function importCoverImage(file) {
+    return new Promise(function (resolve, reject) {
+      var reader = new FileReader();
+      reader.onload = function () {
+        var img = new Image();
+        img.onload = function () {
+          try {
+            var sw = img.naturalWidth || img.width;
+            var sh = img.naturalHeight || img.height;
+            if (!sw || !sh) { reject(new Error('empty image')); return; }
+            var W = 360;
+            var H = 240;
+            var canvas = document.createElement('canvas');
+            canvas.width = W;
+            canvas.height = H;
+            var ctx = canvas.getContext('2d');
+            if (!ctx) { reject(new Error('no canvas')); return; }
+            var scale = Math.max(W / sw, H / sh);
+            var dw = sw * scale;
+            var dh = sh * scale;
+            ctx.imageSmoothingEnabled = true;
+            ctx.drawImage(img, (W - dw) / 2, (H - dh) / 2, dw, dh);
+            var out = canvas.toDataURL('image/jpeg', 0.84);
+            if (!/^data:image\/jpeg/.test(out)) { reject(new Error('encode failed')); return; }
+            resolve(out);
+          } catch (error) { reject(error); }
+        };
+        img.onerror = function () { reject(new Error('bad image')); };
+        img.src = reader.result;
+      };
+      reader.onerror = function () { reject(new Error('read failed')); };
+      reader.readAsDataURL(file);
+    });
+  }
+
+  function launcherEntries() {
+    var entries = [];
+    var seen = {};
+    // rom/ folder games win when the same file is also cached in the browser.
+    (state.localRoms || []).forEach(function (f) {
+      var key = romKey(f.name);
+      if (!key || seen[key]) return;
+      seen[key] = true;
+      entries.push({ key: key, name: f.name, kind: 'local', path: f.path });
+    });
+    (state.cachedRoms || []).forEach(function (c) {
+      var key = c.id;
+      if (!key || seen[key]) return;
+      seen[key] = true;
+      entries.push({ key: key, name: c.name || key, kind: 'cache', size: c.size || 0 });
+    });
+    return entries;
+  }
+
+  // FreeGBA: every card has a single "⋮" button on the cartridge's top-right
+  // corner; it opens the floating #romMenu (change cover, rename, export,
+  // and for cached cards delete).
+  function makeRomMenuButton(label) {
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'rom-more';
+    btn.setAttribute('data-action', 'more');
+    btn.setAttribute('aria-haspopup', 'menu');
+    btn.setAttribute('aria-expanded', 'false');
+    btn.setAttribute('aria-controls', 'romMenu');
+    btn.setAttribute('title', label);
+    btn.setAttribute('aria-label', label);
+    btn.innerHTML = '<svg class="icon" aria-hidden="true"><use href="#i-dots"></use></svg>';
+    return btn;
+  }
+
+  function makeRomMenuItem(action, icon, label, danger) {
+    var btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'rom-menu-item' + (danger ? ' is-danger' : '');
+    btn.setAttribute('data-menu-action', action);
+    btn.setAttribute('role', 'menuitem');
+    btn.innerHTML = '<svg class="icon" aria-hidden="true"><use href="#' + icon + '"></use></svg><span></span>';
+    btn.lastChild.textContent = label;
+    return btn;
+  }
+
+  function buildRomCard(entry) {
+    var cover = state.covers ? state.covers[entry.key] : '';
+    // A renamed card shows only its custom name, never the ROM file name.
+    var customName = !!(state.names && state.names[entry.key]);
+    var shownName = displayNameOf(entry);
+    var card = document.createElement('article');
+    card.className = 'rom-card';
+    card.setAttribute('data-rom-key', entry.key);
+
+    var open = document.createElement('button');
+    open.type = 'button';
+    open.className = 'rom-open';
+    open.setAttribute('data-action', 'play');
+    open.setAttribute('aria-label', shownName);
+
+    // FreeGBA: each card is drawn as a GBA cartridge (img/gbarom.svg); the
+    // cover artwork sits inside the label recess of the cartridge (.rom-art).
+    var coverEl = document.createElement('span');
+    coverEl.className = 'rom-cover' + (cover ? ' has-image' : '');
+    var art = document.createElement('span');
+    art.className = 'rom-art';
+    if (cover) {
+      var img = document.createElement('img');
+      img.alt = '';
+      img.draggable = false;
+      img.src = cover;
+      art.appendChild(img);
+    } else {
+      var fallback = document.createElement('span');
+      fallback.className = 'rom-cover-default';
+      fallback.setAttribute('aria-hidden', 'true');
+      var ico = document.createElement('span');
+      ico.className = 'rom-cover-icon';
+      ico.innerHTML = '<svg class="icon"><use href="#i-gamepad"></use></svg>';
+      var title = document.createElement('strong');
+      title.textContent = customName ? shownName : entry.name.replace(/\.(gba|agb|bin|zip)$/i, '');
+      fallback.appendChild(ico);
+      fallback.appendChild(title);
+      art.appendChild(fallback);
+    }
+    coverEl.appendChild(art);
+    open.appendChild(coverEl);
+    var nameEl = document.createElement('span');
+    nameEl.className = 'rom-name';
+    nameEl.textContent = shownName;
+    nameEl.title = shownName;
+    open.appendChild(nameEl);
+    card.appendChild(open);
+
+    // Cached cards look exactly like the rom/ cards: no "Saved" badge on the
+    // artwork any more (the ⋮ menu still offers Delete ROM for them).
+    var tools = document.createElement('div');
+    tools.className = 'rom-tools';
+    tools.appendChild(makeRomMenuButton(T('launcher.more')));
+    card.appendChild(tools);
+    return card;
+  }
+
+  function closeRomMenu() {
+    if (els.romMenu) {
+      els.romMenu.hidden = true;
+      els.romMenu.innerHTML = '';
+      els.romMenu.style.left = '';
+      els.romMenu.style.top = '';
+    }
+    if (els.romGrid) {
+      Array.prototype.forEach.call(els.romGrid.querySelectorAll('.rom-more[aria-expanded="true"]'), function (btn) {
+        btn.setAttribute('aria-expanded', 'false');
+      });
+    }
+    state.romMenuKey = null;
+  }
+
+  function focusRomMore(key) {
+    if (!els.romGrid) return;
+    var cards = els.romGrid.querySelectorAll('.rom-card');
+    for (var i = 0; i < cards.length; i++) {
+      if (cards[i].getAttribute('data-rom-key') !== key) continue;
+      var btn = cards[i].querySelector('button[data-action="more"]');
+      if (btn) btn.focus();
+      return;
+    }
+  }
+
+  function openRomMenu(btn, entry) {
+    if (!els.romMenu || !btn || !entry) return;
+    closeRomMenu();
+    var menu = els.romMenu;
+    menu.appendChild(makeRomMenuItem('cover', 'i-camera', T('launcher.changeCover')));
+    // FreeGBA: there is no "Reset default cover" entry any more; picking a
+    // new picture via Change cover simply replaces the current cover.
+    menu.appendChild(makeRomMenuItem('rename', 'i-edit', T('launcher.rename')));
+    menu.appendChild(makeRomMenuItem('export', 'i-save', T('launcher.exportRom')));
+    if (entry.kind === 'cache') {
+      menu.appendChild(makeRomMenuItem('delete', 'i-trash', T('launcher.delete'), true));
+    } else {
+      // ROMs in the rom/ folder belong to the site; they cannot be deleted here.
+      var note = document.createElement('p');
+      note.className = 'rom-menu-note';
+      note.textContent = T('launcher.localDeleteHint');
+      menu.appendChild(note);
+    }
+    menu.hidden = false;
+    state.romMenuKey = entry.key;
+    btn.setAttribute('aria-expanded', 'true');
+    // Align under the "⋮" button with matching right edges, clamped to the
+    // viewport; flip above the button when there is not enough room below.
+    var margin = 8;
+    // The menu is a fixed layer inside the body (its containing block), so it
+    // is positioned in the page's own coordinates — swapped while the whole
+    // page is turned 90°.
+    var rect = logicalRect(btn.getBoundingClientRect());
+    var view = logicalViewport();
+    var width = menu.offsetWidth;
+    var height = menu.offsetHeight;
+    var left = rect.left + rect.width - width;
+    if (left + width > view.width - margin) left = view.width - margin - width;
+    if (left < margin) left = margin;
+    var top = rect.top + rect.height + 6;
+    if (top + height > view.height - margin && rect.top - 6 - height >= margin) {
+      top = rect.top - 6 - height;
+    }
+    if (top + height > view.height - margin) top = Math.max(margin, view.height - margin - height);
+    menu.style.left = Math.round(left) + 'px';
+    menu.style.top = Math.round(top) + 'px';
+    var first = menu.querySelector('.rom-menu-item');
+    if (first) { try { first.focus({ preventScroll: true }); } catch (error) { first.focus(); } }
+  }
+
+  // FreeGBA: in-page confirmation dialog. askConfirm() shows the #confirmModal
+  // card and resolves true only when the danger button is pressed; Cancel,
+  // the backdrop, Escape or hiding the launcher resolve false.
+  function askConfirm(options) {
+    options = options || {};
+    if (!els.confirmModal) return Promise.resolve(false);
+    return new Promise(function (resolve) {
+      // A new request while one is open cancels the earlier one first.
+      if (state.confirmResolve) settleConfirm(false);
+      state.confirmResolve = resolve;
+      els.confirmTitle.textContent = options.title || '';
+      els.confirmText.textContent = options.text || '';
+      els.confirmName.textContent = options.name || '';
+      els.confirmName.title = options.name || '';
+      els.confirmName.hidden = !options.name;
+      els.confirmOk.textContent = options.okLabel || T('launcher.deleteOk');
+      els.confirmCancel.textContent = options.cancelLabel || T('launcher.cancel');
+      els.confirmIcon.setAttribute('href', options.icon || '#i-trash');
+      els.confirmModal.hidden = false;
+      // Focus starts on Cancel so a stray Enter never deletes anything.
+      try { els.confirmCancel.focus({ preventScroll: true }); } catch (error) { els.confirmCancel.focus(); }
+    });
+  }
+
+  function settleConfirm(result) {
+    if (!els.confirmModal || els.confirmModal.hidden) return;
+    els.confirmModal.hidden = true;
+    var resolve = state.confirmResolve;
+    state.confirmResolve = null;
+    if (resolve) resolve(!!result);
+  }
+
+  function bindConfirmDialog() {
+    if (!els.confirmModal) return;
+    els.confirmBackdrop.addEventListener('click', function () { settleConfirm(false); });
+    els.confirmCancel.addEventListener('click', function () { settleConfirm(false); });
+    els.confirmOk.addEventListener('click', function () { settleConfirm(true); });
+    // Capture phase: Escape closes only the dialog and never reaches the
+    // drawer / rom-menu handlers underneath.
+    document.addEventListener('keydown', function (e) {
+      if (els.confirmModal.hidden) return;
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        settleConfirm(false);
+        return;
+      }
+      if (e.key !== 'Tab') return;
+      var first = els.confirmCancel;
+      var last = els.confirmOk;
+      var inside = els.confirmModal.contains(document.activeElement);
+      if (e.shiftKey && (!inside || document.activeElement === first)) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && (!inside || document.activeElement === last)) { e.preventDefault(); first.focus(); }
+    }, true);
+  }
+
+  // FreeGBA: in-page rename dialog (#renameModal) opened by "Rename" in the
+  // card menu. The input starts with the current display name; saving the
+  // original ROM file name again drops the custom name.
+  function openRenameDialog(entry) {
+    if (!entry || !els.renameModal) return;
+    discardRenameDialog();
+    state.renameEntry = entry;
+    els.renameTitle.textContent = T('launcher.renameTitle');
+    els.renameHint.textContent = T('launcher.renameHint');
+    els.renameInput.value = displayNameOf(entry);
+    els.renameInput.setAttribute('aria-label', T('launcher.renameTitle'));
+    els.renameError.textContent = '';
+    els.renameError.hidden = true;
+    els.renameCancel.textContent = T('launcher.cancel');
+    els.renameOk.textContent = T('launcher.renameSave');
+    els.renameModal.hidden = false;
+    try { els.renameInput.focus({ preventScroll: true }); els.renameInput.select(); } catch (error) { els.renameInput.focus(); }
+  }
+
+  function discardRenameDialog() {
+    if (!els.renameModal || els.renameModal.hidden) return;
+    els.renameModal.hidden = true;
+    state.renameEntry = null;
+  }
+
+  function closeRenameDialog(save) {
+    if (!els.renameModal || els.renameModal.hidden) return;
+    var entry = state.renameEntry;
+    if (!entry) { els.renameModal.hidden = true; return; }
+    if (!save) {
+      els.renameModal.hidden = true;
+      state.renameEntry = null;
+      focusRomMore(entry.key);
+      return;
+    }
+    var name = String(els.renameInput.value || '').replace(/[\r\n\t]+/g, ' ').replace(/\s{2,}/g, ' ').trim();
+    if (name.length > 40) name = name.slice(0, 40).trim();
+    if (!name) {
+      // Empty name: keep the dialog open and explain why.
+      els.renameError.textContent = T('launcher.renameEmpty');
+      els.renameError.hidden = false;
+      try { els.renameInput.focus(); } catch (error) { /* ignore */ }
+      return;
+    }
+    els.renameModal.hidden = true;
+    state.renameEntry = null;
+    var key = entry.key;
+    var work = name === entry.name ? removeDisplayName(key) : storeDisplayName(key, name);
+    work.then(function () {
+      // No success prompt: the card itself shows the new name.
+      renderLauncher();
+      focusRomMore(key);
+    });
+  }
+
+  function bindRenameDialog() {
+    if (!els.renameModal) return;
+    els.renameBackdrop.addEventListener('click', function () { closeRenameDialog(false); });
+    els.renameCancel.addEventListener('click', function () { closeRenameDialog(false); });
+    els.renameForm.addEventListener('submit', function (e) { e.preventDefault(); closeRenameDialog(true); });
+    els.renameInput.addEventListener('input', function () {
+      if (!els.renameError.hidden) { els.renameError.hidden = true; els.renameError.textContent = ''; }
+    });
+    document.addEventListener('keydown', function (e) {
+      if (els.renameModal.hidden) return;
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.stopPropagation();
+        closeRenameDialog(false);
+        return;
+      }
+      if (e.key !== 'Tab') return;
+      var first = els.renameInput;
+      var last = els.renameOk;
+      var inside = els.renameModal.contains(document.activeElement);
+      if (e.shiftKey && (!inside || document.activeElement === first)) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && (!inside || document.activeElement === last)) { e.preventDefault(); first.focus(); }
+    }, true);
+  }
+
+  function handleRomAction(action, entry) {
+    if (!entry) return;
+    var key = entry.key;
+    closeRomMenu();
+    if (action === 'cover') {
+      state.coverTarget = key;
+      if (els.coverInput) { els.coverInput.value = ''; els.coverInput.click(); }
+    } else if (action === 'rename') {
+      openRenameDialog(entry);
+    } else if (action === 'export') {
+      exportRomEntry(entry);
+    } else if (action === 'delete') {
+      askConfirm({
+        title: T('launcher.deleteTitle'),
+        name: displayNameOf(entry),
+        text: T('launcher.deleteConfirm'),
+        okLabel: T('launcher.deleteOk'),
+        cancelLabel: T('launcher.cancel'),
+        icon: '#i-trash'
+      }).then(function (ok) {
+        if (!ok) { focusRomMore(key); return; }
+        deleteCachedRom(key).then(function () {
+          populateRomSelect();
+          renderLauncher();
+          launcherNote(T('launcher.removed', { name: entry.name }));
+        });
+      });
+    }
+  }
+
+  // FreeGBA: "Export ROM" in a card's "⋮" menu downloads the ROM file again.
+  // Cached cards write back the exact buffer kept in IndexedDB; rom/ cards
+  // fetch the original file from the folder (so a .zip is exported as-is).
+  function exportRomEntry(entry) {
+    if (!entry) return Promise.resolve(false);
+    var read;
+    if (entry.kind === 'cache') {
+      read = readCachedRom(entry.key).then(function (rec) {
+        if (!rec || !rec.buffer || !rec.buffer.byteLength) throw new Error(T('rom.cacheFailed', { name: entry.name }));
+        return new Blob([rec.buffer], { type: 'application/octet-stream' });
+      });
+    } else {
+      read = fetch(entry.path, { cache: 'no-store' }).then(function (response) {
+        if (!response.ok) throw new Error('HTTP ' + response.status);
+        return response.blob();
+      });
+    }
+    return read.then(function (blob) {
+      downloadBlob(blob, entry.name);
+      launcherNote(T('launcher.exported', { name: entry.name }));
+      return true;
+    }).catch(function (error) {
+      console.warn('[FreeGBA] could not export rom', error);
+      launcherNote(T('launcher.exportFailed', { name: entry.name, message: (error && error.message) || T('rom.invalid') }), true);
+      return false;
+    });
+  }
+
+  function renderLauncher() {
+    if (!els.romGrid) return;
+    closeRomMenu();
+    var entries = launcherEntries();
+    var waiting = !state.scanDone && !entries.length;
+    els.romGrid.innerHTML = '';
+    els.romGrid.hidden = !entries.length;
+    if (els.launcherEmpty) els.launcherEmpty.hidden = !(state.scanDone && !entries.length);
+    if (waiting) return;
+    var frag = document.createDocumentFragment();
+    entries.forEach(function (entry) { frag.appendChild(buildRomCard(entry)); });
+    els.romGrid.appendChild(frag);
+  }
+
+  function setLauncherVisible(visible) {
+    state.launcherOpen = !!visible;
+    document.body.classList.toggle('is-home', !!visible);
+    closeRomMenu();
+    if (!visible) { settleConfirm(false); discardRenameDialog(); }
+    if (visible) {
+      cancelLaunchFx();
+      if (state.editing) exitEditMode();
+      closeDrawer(true);
+      closeVolume();
+      if (state.running) stopEngine();
+      cancelCapture();
+      releaseAllKeys();
+      renderLauncher();
+    }
+  }
+
+  function showLauncher() {
+    setLauncherVisible(true);
+  }
+
+  // FreeGBA: the "×" in the library's top-right corner closes the library.
+  // If a game is already loaded it goes straight back to that game (resuming
+  // it unless the player had paused it); otherwise it shows the emulator's
+  // idle screen, whose button brings the library back.
+  function closeLauncher() {
+    if (!state.launcherOpen) return;
+    setLauncherVisible(false);
+    if (state.romReady) {
+      if (!state.paused && !state.crashed) startEngine();
+      else updateRunUI();
+      return;
+    }
+    showOverlay('idle', T('overlay.idle.title'), T('overlay.idle.text'), T('overlay.chooseRom'), openRomPicker);
+    updateRunUI();
+  }
+
+  function launchRomEntry(entry) {
+    if (!entry) return;
+    unlockAudio();
+    // Clicks on a library card start the card spin/zoom -> black -> game
+    // transition; loadRomBuffer() (or romError) finishes or cancels it.
+    // The confirmation click plays together with the start of the spin.
+    playLaunchSfx();
+    vibrateTap();
+    startLaunchFx(entry);
+    if (entry.kind === 'cache') loadRomFromCache(entry.key);
+    else loadRomFromPath(entry.path, entry.name);
+  }
+
+  function loadRomFromCache(key) {
+    var token = ++state.loadToken;
+    state.loadingRom = true;
+    var meta = (state.cachedRoms || []).filter(function (c) { return c.id === key; })[0];
+    var name = meta ? meta.name : key;
+    setLauncherVisible(false);
+    showOverlay('loading', T('overlay.reading.title'), T('overlay.fromCache', { name: name }));
+    return readCachedRom(key).then(function (rec) {
+      if (token !== state.loadToken) return;
+      if (!rec || !rec.buffer) {
+        finishRomLoading(true);
+        state.cachedRoms = (state.cachedRoms || []).filter(function (c) { return c.id !== key; });
+        populateRomSelect();
+        showLauncher();
+        launcherNote(T('rom.cacheFailed', { name: name }), true);
+        return;
+      }
+      loadRomBuffer(rec.buffer, rec.name || name, 'cache', 'cache:' + key);
+    }).catch(function (error) {
+      if (token !== state.loadToken) return;
+      finishRomLoading(true);
+      console.warn('[FreeGBA] cached rom read failed:', error);
+      showLauncher();
+      launcherNote(T('rom.cacheFailed', { name: name }), true);
+    });
+  }
+
   function scanLocalRoms(manual) {
     els.romSelect.innerHTML = '<option value="">' + T('games.scanning') + '</option>';
     els.loadSelectedBtn.disabled = true;
@@ -1913,6 +3079,7 @@
       state.scanError = false;
       state.scanDone = true;
       populateRomSelect();
+      renderLauncher();
       if (manual) toast(files.length ? T('toast.romsFound', { count: files.length }) : T('toast.noRoms'));
       maybeAutoLoad();
     }).catch(function (error) {
@@ -1921,6 +3088,7 @@
       state.scanError = true;
       state.scanDone = true;
       populateRomSelect();
+      renderLauncher();
       if (manual) toast(T('toast.scanFailed'));
       maybeAutoLoad();
     });
@@ -1929,7 +3097,9 @@
   function populateRomSelect() {
     var select = els.romSelect;
     select.innerHTML = '';
-    if (!state.localRoms.length) {
+    var cached = state.cachedRoms || [];
+    var total = state.localRoms.length + cached.length;
+    if (!total) {
       var empty = document.createElement('option');
       empty.value = '';
       empty.textContent = state.scanError ? T('games.rom.unreadable') : T('games.rom.noFiles');
@@ -1939,7 +3109,7 @@
     }
     var placeholder = document.createElement('option');
     placeholder.value = '';
-    placeholder.textContent = T('games.rom.placeholder', { count: state.localRoms.length });
+    placeholder.textContent = T('games.rom.placeholder', { count: total });
     select.appendChild(placeholder);
     var preferred = null;
     state.localRoms.forEach(function (file) {
@@ -1950,7 +3120,15 @@
       if (state.settings.lastRom === file.path) preferred = file.path;
       else if (!preferred && state.romSource === 'local' && file.name === state.romName) preferred = file.path;
     });
-    if (state.localRoms.length === 1) preferred = preferred || state.localRoms[0].path;
+    cached.forEach(function (rom) {
+      var option = document.createElement('option');
+      option.value = 'cache:' + rom.id;
+      option.textContent = rom.name + ' · ' + T('launcher.cachedTag');
+      select.appendChild(option);
+      if (state.settings.lastRom === option.value) preferred = option.value;
+      else if (!preferred && state.romSource === 'cache' && rom.name === state.romName) preferred = option.value;
+    });
+    if (total === 1) preferred = preferred || select.options[1].value;
     select.value = preferred || '';
     els.loadSelectedBtn.disabled = !select.value;
   }
@@ -1966,32 +3144,27 @@
         return;
       }
     }
-    var target = null;
-    if (state.settings.autoLoad) {
-      if (state.settings.lastRom) {
-        target = state.localRoms.filter(function (f) { return f.path === state.settings.lastRom; })[0] || null;
-      }
-      if (!target && state.localRoms.length === 1) target = state.localRoms[0];
-    }
-    if (target) {
-      loadRomFromPath(target.path, target.name);
-      return;
-    }
+    // FreeGBA: the normal entry is the launcher (ROM library); the page never
+    // jumps straight into the emulator, the player picks a ROM there.
+    var cachedCount = (state.cachedRoms || []).length;
+    var total = state.localRoms.length + cachedCount;
     var text;
-    if (state.scanError) {
+    if (state.scanError && !cachedCount) {
       text = T('overlay.scanError.text');
-    } else if (state.localRoms.length) {
-      text = T('overlay.romsFound.text', { count: state.localRoms.length });
+    } else if (total) {
+      text = T('overlay.romsFound.text', { count: total });
     } else {
       text = T('overlay.noRoms.text');
     }
-    showOverlay('idle', state.scanError ? T('overlay.scanError.title') : T('overlay.idle.title'), text, T('overlay.chooseRom'), openRomPicker);
+    showOverlay('idle', state.scanError && !cachedCount ? T('overlay.scanError.title') : T('overlay.idle.title'), text, T('overlay.chooseRom'), openRomPicker);
+    showLauncher();
   }
 
   function loadRomFromPath(path, name) {
     var token = ++state.loadToken;
     state.loadingRom = true;
     els.loadSelectedBtn.disabled = true;
+    setLauncherVisible(false);
     showOverlay('loading', T('overlay.reading.title'), T('overlay.fromRomFolder', { name: name }));
     fetch(path, { cache: 'no-store' }).then(function (response) {
       if (!response.ok) throw new Error('HTTP ' + response.status);
@@ -2032,6 +3205,7 @@
 
   function loadRomFile(file) {
     if (!file) return;
+    setLauncherVisible(false);
     if (/\.(rar|7z|gz)$/i.test(file.name)) {
       showOverlay('error', T('overlay.unpackFirst.title'), T('overlay.unpackFirst.text', { name: file.name }), T('overlay.chooseOtherRom'), openRomPicker);
       return;
@@ -2107,15 +3281,31 @@
       renderMemSearch();
       renderMemWatch();
     }
-    if (source === 'local' && path) {
+    if ((source === 'local' || source === 'cache') && path) {
       state.settings.lastRom = path;
       persist();
+    } else if (source === 'file') {
+      // FreeGBA: keep uploaded ROMs in IndexedDB so the launcher can start
+      // them again without picking the file. lastRom remembers the cache key.
+      state.settings.lastRom = 'cache:' + romKey(state.romName);
+      persist();
+      storeCachedRom(state.romName, romCopy).then(function (saved) {
+        if (!saved) return;
+        populateRomSelect();
+        if (state.launcherOpen) renderLauncher();
+      });
     }
     unlockAudio();
     applyVolumeToEngine();
     hideOverlay();
     updateRomUI();
-    startEngine();
+    // A load started from a library card lets the transition start the engine
+    // once the black layer is in (see launchFxStartEngine); everything else
+    // starts right away.
+    if (!launchFxStartEngine()) {
+      startEngine();
+      launchFxReady();
+    }
     syncRomSelectSelection();
     renderSaveSlots();
     renderCheats();
@@ -2126,6 +3316,7 @@
   }
 
   function romError(message) {
+    cancelLaunchFx();
     stopEngine();
     state.romReady = false;
     state.paused = false;
@@ -2137,9 +3328,13 @@
   }
 
   function syncRomSelectSelection() {
-    if (state.romSource !== 'local') return;
+    if (!els.romSelect) return;
+    var last = state.settings.lastRom;
+    if (!last) return;
     var match = null;
-    state.localRoms.forEach(function (f) { if (f.path === state.settings.lastRom) match = f.path; });
+    Array.prototype.forEach.call(els.romSelect.options, function (opt) {
+      if (opt.value === last) match = last;
+    });
     if (match) els.romSelect.value = match;
   }
 
@@ -2156,7 +3351,7 @@
     if (ready) {
       els.romLabel.textContent = baseName();
       document.title = baseName() + ' · FreeGBA';
-      els.stripNote.textContent = state.romSource === 'local' ? T('strip.romFolder') : T('strip.localFile');
+      els.stripNote.textContent = state.romSource === 'local' ? T('strip.romFolder') : state.romSource === 'cache' ? T('strip.cache') : T('strip.localFile');
       var size = formatBytes(state.romBuffer ? state.romBuffer.byteLength : 0);
       var title = state.romTitle ? state.romTitle.replace(/\0/g, '').trim() : '';
       var parts = [T('rom.current', { name: state.romName })];
@@ -2348,9 +3543,10 @@
   }
 
   function updateMenuUI() {
-    if (!els.menuGameHint) return;
     var ready = state.romReady;
-    els.menuGameHint.textContent = ready ? T('menu.current', { name: baseName() }) : T('menu.games.hint');
+    // The old "Load game" entry is no longer in the main menu, so its hint
+    // element may be missing; everything below still has to run.
+    if (els.menuGameHint) els.menuGameHint.textContent = ready ? T('menu.current', { name: baseName() }) : T('menu.games.hint');
     var meta = state.saveMeta;
     var lastSlot = meta ? normalizeSlot(meta.lastSlot) : 0;
     if (!ready) {
@@ -2495,7 +3691,8 @@
   /* ------------------------------------------------ IndexedDB save storage */
 
   var DB_NAME = 'freegba';
-  var DB_VERSION = 1;
+  // FreeGBA: v2 adds the 'roms' (uploaded ROM buffers) and 'covers' stores.
+  var DB_VERSION = 3;
   var saveStore = { db: null, opening: null, failed: false, memOnly: false, memMeta: {}, memStates: {} };
 
   function openSaveDb() {
@@ -2516,6 +3713,17 @@
         }
         if (!db.objectStoreNames.contains('slotMeta')) {
           db.createObjectStore('slotMeta', { keyPath: 'gameKey' });
+        }
+        // FreeGBA: uploaded ROM buffers + custom covers for the launcher.
+        if (!db.objectStoreNames.contains('roms')) {
+          db.createObjectStore('roms', { keyPath: 'id' });
+        }
+        if (!db.objectStoreNames.contains('covers')) {
+          db.createObjectStore('covers', { keyPath: 'id' });
+        }
+        // FreeGBA: custom card names (rename) for the launcher.
+        if (!db.objectStoreNames.contains('names')) {
+          db.createObjectStore('names', { keyPath: 'id' });
         }
       };
       req.onsuccess = function () {
@@ -5541,7 +6749,7 @@
       press.long = true;
       btn.classList.remove('is-pressing');
       state.dockPress = { btn: btn, until: Date.now() + 1000 };
-      try { if (navigator.vibrate) navigator.vibrate(12); } catch (error) { /* ignore */ }
+      vibrateTap();
       // FreeGBA: the drawer opens under the finger while the button is still
       // held, so releasing it would click whatever slot button (保存/读取) has
       // moved under the finger. Swallow the very next click, which is the one
@@ -5634,6 +6842,7 @@
     updateKeymapUI();
     updateButtonOpacityUI();
     els.keyboardToggle.checked = state.settings.keyboardEnabled;
+    els.vibrationToggle.checked = state.settings.vibration;
     els.autoLoadToggle.checked = state.settings.autoLoad;
     els.volumeRange.disabled = false;
   }
@@ -5667,6 +6876,7 @@
     buildButtonOpacityList();
     buildSkinPresets();
     if (state.scanDone) populateRomSelect();
+    renderLauncher();
     updateRomUI();
     if (!state.romReady) maybeAutoLoad();
     updateRunUI();
@@ -5701,6 +6911,8 @@
       });
     }
     window.addEventListener('freegba:languagechange', onLanguageChange);
+    bindConfirmDialog();
+    bindRenameDialog();
 
     // Overlay action button
     els.overlayAction.addEventListener('click', function () {
@@ -5752,8 +6964,10 @@
     });
     els.menuRestart.addEventListener('click', function () {
       if (!state.romReady) {
+        // No game yet: sending the player to the library is more useful than
+        // the old "load game" sub-page, which is no longer in the main menu.
         toast(T('toast.loadRomFirst'));
-        showMenuView('games', false);
+        showLauncher();
         return;
       }
       closeDrawer(true);
@@ -5834,10 +7048,14 @@
       els.loadSelectedBtn.disabled = !els.romSelect.value;
     });
     els.loadSelectedBtn.addEventListener('click', function () {
-      var path = els.romSelect.value;
-      if (!path) return;
+      var value = els.romSelect.value;
+      if (!value) return;
+      if (value.indexOf('cache:') === 0) {
+        loadRomFromCache(value.slice(6));
+        return;
+      }
       var option = els.romSelect.options[els.romSelect.selectedIndex];
-      loadRomFromPath(path, option ? option.textContent : path);
+      loadRomFromPath(value, option ? option.textContent : value);
     });
     els.openRomBtn.addEventListener('click', function () {
       els.romInput.value = '';
@@ -5852,6 +7070,82 @@
       state.settings.autoLoad = els.autoLoadToggle.checked;
       persist();
     });
+
+    // Launcher (ROM library): upload, open a card, change covers, rename,
+    // export and remove cached ROMs.
+    function pickLauncherRom() {
+      if (els.launcherRomInput) { els.launcherRomInput.value = ''; els.launcherRomInput.click(); }
+      else if (els.romInput) { els.romInput.value = ''; els.romInput.click(); }
+    }
+    if (els.launcherUploadBtn) els.launcherUploadBtn.addEventListener('click', pickLauncherRom);
+    if (els.launcherCloseBtn) els.launcherCloseBtn.addEventListener('click', closeLauncher);
+    if (els.launcherEmptyUpload) els.launcherEmptyUpload.addEventListener('click', pickLauncherRom);
+    if (els.launcherRomInput) els.launcherRomInput.addEventListener('change', function () {
+      var file = els.launcherRomInput.files && els.launcherRomInput.files[0];
+      // Adding to the library keeps the player on the library; the new card is
+      // started only when it is clicked.
+      if (file) addRomToLibrary(file);
+    });
+    if (els.romGrid) els.romGrid.addEventListener('click', function (e) {
+      var btn = e.target && e.target.closest ? e.target.closest('button[data-action]') : null;
+      if (!btn) return;
+      var card = btn.closest('.rom-card');
+      if (!card) return;
+      var key = card.getAttribute('data-rom-key');
+      var entry = launcherEntries().filter(function (x) { return x.key === key; })[0];
+      if (!entry) return;
+      var action = btn.getAttribute('data-action');
+      if (action === 'play') {
+        closeRomMenu();
+        launchRomEntry(entry);
+      } else if (action === 'more') {
+        if (state.romMenuKey === key && els.romMenu && !els.romMenu.hidden) closeRomMenu();
+        else openRomMenu(btn, entry);
+      }
+    });
+    if (els.romMenu) els.romMenu.addEventListener('click', function (e) {
+      var item = e.target && e.target.closest ? e.target.closest('button[data-menu-action]') : null;
+      if (!item) return;
+      var key = state.romMenuKey;
+      if (!key) { closeRomMenu(); return; }
+      var entry = launcherEntries().filter(function (x) { return x.key === key; })[0];
+      if (!entry) { closeRomMenu(); return; }
+      handleRomAction(item.getAttribute('data-menu-action'), entry);
+    });
+    // The card menu is transient: any press outside it, scrolling or resizing
+    // closes it. Presses on another "⋮" button are left to that button's click
+    // handler, which either opens the new menu or toggles this one shut.
+    document.addEventListener('pointerdown', function (e) {
+      if (!els.romMenu || els.romMenu.hidden) return;
+      var target = e.target;
+      if (els.romMenu.contains(target)) return;
+      if (target && target.closest && target.closest('button[data-action="more"]')) return;
+      closeRomMenu();
+    }, true);
+    if (els.launcher) els.launcher.addEventListener('scroll', function () {
+      if (els.romMenu && !els.romMenu.hidden) closeRomMenu();
+    }, { passive: true });
+    window.addEventListener('resize', function () {
+      if (els.romMenu && !els.romMenu.hidden) closeRomMenu();
+    });
+    if (els.coverInput) els.coverInput.addEventListener('change', function () {
+      var file = els.coverInput.files && els.coverInput.files[0];
+      var key = state.coverTarget;
+      state.coverTarget = null;
+      els.coverInput.value = '';
+      if (!file || !key) return;
+      if (file.type && !/^image\//.test(file.type)) { launcherNote(T('launcher.coverFailed'), true); return; }
+      importCoverImage(file).then(function (dataUrl) {
+        return storeCover(key, dataUrl).then(function () {
+          // No success prompt: the updated cover is visible on the card.
+          renderLauncher();
+        });
+      }).catch(function (error) {
+        console.warn('[FreeGBA] cover import failed', error);
+        launcherNote(T('launcher.coverFailed'), true);
+      });
+    });
+    if (els.menuLibrary) els.menuLibrary.addEventListener('click', function () { showLauncher(); });
 
     // Layout panel
     els.orientationControl.addEventListener('click', function (e) {
@@ -5877,6 +7171,11 @@
       if (!state.settings.controlsVisible && state.editing) exitEditMode();
       updateControlsVisibilityUI();
       persist();
+    });
+    els.vibrationToggle.addEventListener('change', function () {
+      state.settings.vibration = els.vibrationToggle.checked;
+      persist();
+      if (state.settings.vibration) vibrateTap();
     });
     els.smoothingToggle.addEventListener('change', function () {
       state.settings.smoothing = els.smoothingToggle.checked;
@@ -6001,7 +7300,7 @@
         }
       } else if (state.pausedByVisibility) {
         state.pausedByVisibility = false;
-        if (state.romReady && !state.paused) startEngine();
+        if (state.romReady && !state.paused && !state.launcherOpen) startEngine();
       }
     });
 
@@ -6046,6 +7345,9 @@
       var file = files[0];
       if (/\.(sav|srm)$/i.test(file.name)) {
         loadSaveFile(file);
+      } else if (state.launcherOpen) {
+        // Dropping onto the library adds the ROM instead of starting it.
+        addRomToLibrary(file);
       } else {
         loadRomFile(file);
       }
@@ -6077,6 +7379,8 @@
     buildKeymap();
     buildSkinPresets();
     bindEvents();
+    observeScreenSize();
+    prewarmLaunchSfx();
     updateRomUI();
     applyCheatTab();
     renderMemSearch();
@@ -6090,7 +7394,12 @@
       return;
     }
     applyVolumeToEngine();
-    scanLocalRoms(false);
+    renderLauncher();
+    // FreeGBA: open on the ROM library; load cached ROMs first, then scan rom/.
+    loadRomCache().then(function () {
+      renderLauncher();
+      scanLocalRoms(false);
+    });
   }
 
   if (document.readyState === 'loading') {
@@ -6126,6 +7435,12 @@
     memDisplayValue: memDisplayValue,
     extractZipRom: extractZipRom,
     captureCover: captureCover,
+    showLauncher: showLauncher,
+    loadRomFromCache: loadRomFromCache,
+    loadRomCache: loadRomCache,
+    renderLauncher: renderLauncher,
+    deleteCachedRom: deleteCachedRom,
+    storeCachedRom: storeCachedRom,
     applySkin: applySkin,
     saveStore: saveStore
   };

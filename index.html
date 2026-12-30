@@ -5,9 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
   <meta name="theme-color" content="#1769c9">
   <title data-i18n="app.title">FreeGBA · 本地 GBA 模拟器</title>
-  <link rel="stylesheet" href="css/app.css?v=1.0.13">
+  <link rel="stylesheet" href="css/app.css?v=1.0.28">
 </head>
-<body>
+<body class="is-home">
   <!-- Inline icon sprite: no external assets are needed. -->
   <svg class="svg-sprite" aria-hidden="true" focusable="false">
     <symbol id="i-chevron" viewBox="0 0 24 24"><path d="M5.5 15.5 12 9l6.5 6.5"/></symbol>
@@ -37,6 +37,7 @@
     <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2.8v2.4M12 18.8v2.4M2.8 12h2.4M18.8 12h2.4M5.5 5.5l1.7 1.7M16.8 16.8l1.7 1.7M18.5 5.5l-1.7 1.7M7.2 16.8l-1.7 1.7"/></symbol>
     <symbol id="i-filter" viewBox="0 0 24 24"><path d="M3.5 6.5h17M3.5 12h17M3.5 17.5h17"/><circle cx="8" cy="6.5" r="2" fill="currentColor" stroke="none"/><circle cx="16" cy="12" r="2" fill="currentColor" stroke="none"/><circle cx="10" cy="17.5" r="2" fill="currentColor" stroke="none"/></symbol>
     <symbol id="i-gauge" viewBox="0 0 24 24"><path d="M4 16.5a8 8 0 1 1 16 0"/><path d="m12 14.5 3.6-5"/><circle cx="12" cy="14.8" r="1.3" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4L19.2 8.8a2.2 2.2 0 0 0-3.1-3.1L5 16.9V20z"/><path d="m13.8 8 3.1 3.1"/></symbol>
     <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l.9 12.5h9.2L17.5 7"/><path d="M10.3 10.5v5.5M13.7 10.5v5.5"/></symbol>
     <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
     <symbol id="i-gamepad" viewBox="0 0 24 24"><path d="M7 8h10a4 4 0 0 1 3.8 5.2l-1.2 3.5a2.2 2.2 0 0 1-3.7.8L14.5 16h-5l-1.4 1.5a2.2 2.2 0 0 1-3.7-.8l-1.2-3.5A4 4 0 0 1 7 8z"/><path d="M8 10.5v3M6.5 12h3"/><circle cx="15.5" cy="11" r=".7" fill="currentColor" stroke="none"/><circle cx="17.5" cy="13" r=".7" fill="currentColor" stroke="none"/></symbol>
@@ -154,7 +155,7 @@
           <button id="drawerBack" class="icon-btn" type="button" aria-label="返回上一级菜单" data-i18n-attr="aria-label:drawer.backAria" hidden><svg class="icon"><use href="#i-back"></use></svg></button>
           <div class="brand">
             <span class="brand-mark" aria-hidden="true"><svg class="icon"><use id="drawerTitleIcon" href="#i-gamepad"></use></svg></span>
-            <div><h2 id="drawerTitle" data-i18n="view.main.title">主菜单</h2><p><span id="drawerSubtitle" data-i18n="view.main.subtitle">FreeGBA 控制台</span><span id="appVersion" class="brand-version">v1.0.13</span></p></div>
+            <div><h2 id="drawerTitle" data-i18n="view.main.title">主菜单</h2><p><span id="drawerSubtitle" data-i18n="view.main.subtitle">FreeGBA 控制台</span><span id="appVersion" class="brand-version">v1.0.28</span></p></div>
           </div>
           <button id="drawerClose" class="icon-btn" type="button" aria-label="关闭菜单" data-i18n-attr="aria-label:drawer.closeAria"><svg class="icon"><use href="#i-close"></use></svg></button>
         </header>
@@ -163,9 +164,9 @@
           <!-- ============================== main ============================== -->
           <section class="menu-view is-active" data-view="main" aria-label="主菜单" data-i18n-attr="aria-label:view.main.title">
             <nav class="menu-list" aria-label="主菜单" data-i18n-attr="aria-label:view.main.title">
-              <button class="menu-item" type="button" data-menu-go="games">
+              <button class="menu-item" type="button" id="menuLibrary">
                 <span class="menu-ico"><svg class="icon"><use href="#i-folder"></use></svg></span>
-                <span class="menu-text"><strong data-i18n="menu.games.title">载入游戏</strong><small id="menuGameHint" data-i18n="menu.games.hint">选择 rom 文件夹或本地 ROM</small></span>
+                <span class="menu-text"><strong data-i18n="menu.library.title">游戏库</strong><small data-i18n="menu.library.hint">返回 ROM 选择页，切换、上传或管理游戏</small></span>
                 <svg class="icon menu-arrow"><use href="#i-chevron-right"></use></svg>
               </button>
               <button class="menu-item" type="button" id="menuRestart">
@@ -218,7 +219,7 @@
                 <button id="openRomBtn" class="btn btn-soft btn-small" type="button"><svg class="icon"><use href="#i-folder"></use></svg><span data-i18n="games.rom.open">打开本地 ROM</span></button>
                 <button id="scanRomsBtn" class="btn btn-soft btn-small" type="button" data-i18n="games.rom.rescan">重新扫描 rom 文件夹</button>
               </div>
-              <label class="switch-row compact"><span><strong data-i18n="games.auto.title">打开页面时自动载入</strong><small data-i18n="games.auto.hint">自动载入上次玩的游戏</small></span><input id="autoLoadToggle" class="switch-input" type="checkbox"><span class="switch-ui" aria-hidden="true"></span></label>
+              <label class="switch-row compact" hidden><span><strong data-i18n="games.auto.title">打开页面时自动载入</strong><small data-i18n="games.auto.hint">自动载入上次玩的游戏</small></span><input id="autoLoadToggle" class="switch-input" type="checkbox"><span class="switch-ui" aria-hidden="true"></span></label>
             </section>
             <section class="panel">
               <div class="panel-head"><h3><svg class="icon"><use href="#i-gamepad"></use></svg><span data-i18n="games.current.heading">当前游戏</span></h3><span id="runStateBadge" class="badge" data-i18n="run.none">未载入</span></div>
@@ -395,6 +396,7 @@
             <section class="panel" aria-labelledby="controlsHeading">
               <div class="panel-head"><h3 id="controlsHeading"><svg class="icon"><use href="#i-layout"></use></svg><span data-i18n="system.controls.heading">按键设置</span></h3></div>
               <label class="switch-row compact"><span><strong data-i18n="system.controls.show.title">显示虚拟按键</strong><small data-i18n="system.controls.show.hint">关闭后只保留底部工具栏，键盘仍然可用</small></span><input id="controlsToggle" class="switch-input" type="checkbox"><span class="switch-ui" aria-hidden="true"></span></label>
+              <label class="switch-row compact"><span><strong data-i18n="system.vibration.title">按键震动</strong><small data-i18n="system.vibration.hint">点击游戏卡片和屏幕上的方向键、A/B、L/R 等按键时震动约 0.1 秒；手动关闭后不再震动（需设备支持震动）</small></span><input id="vibrationToggle" class="switch-input" type="checkbox"><span class="switch-ui" aria-hidden="true"></span></label>
               <button id="editLayoutBtn" class="btn btn-soft btn-block" type="button"><svg class="icon"><use href="#i-layout"></use></svg><span data-i18n="system.controls.edit">调整按键位置与大小</span></button>
               <div class="subhead"><h4><svg class="icon"><use href="#i-eye"></use></svg><span data-i18n="system.opacity.heading">按键透明度</span></h4><button id="buttonOpacityReset" class="link-btn" type="button" data-i18n="system.opacity.resetAll">全部恢复 100%</button></div>
               <label class="range-row" for="buttonOpacityRange"><span data-i18n="system.opacity.global">全局</span><input id="buttonOpacityRange" type="range" min="0" max="100" step="1" value="100"><output id="buttonOpacityValue" for="buttonOpacityRange">100%</output></label>
@@ -456,29 +458,97 @@
     <input id="saveInput" type="file" accept=".sav,.bin,.srm" hidden>
   </div>
 
+  <!-- ============================== launcher ============================== -->
+  <section id="launcher" class="launcher" aria-label="游戏库" data-i18n-attr="aria-label:launcher.aria">
+    <header class="launcher-head">
+      <div class="launcher-brand">
+        <span class="launcher-mark" aria-hidden="true"><svg class="icon"><use href="#i-gamepad"></use></svg></span>
+        <div>
+          <h1>FreeGBA<span id="launcherVersion" class="brand-version">v1.0.28</span></h1>
+          <p data-i18n="launcher.subtitle">选择游戏开始</p>
+        </div>
+      </div>
+      <div class="launcher-actions">
+        <button id="launcherUploadBtn" class="launcher-icon-btn" type="button" title="添加游戏" aria-label="添加游戏" data-i18n-attr="title:launcher.add;aria-label:launcher.add"><svg class="icon"><use href="#i-plus"></use></svg></button>
+        <button id="launcherCloseBtn" class="launcher-icon-btn launcher-close" type="button" title="关闭游戏库" aria-label="关闭游戏库" data-i18n-attr="title:launcher.close;aria-label:launcher.close"><svg class="icon"><use href="#i-close"></use></svg></button>
+      </div>
+    </header>
+    <p class="launcher-hint" data-i18n="launcher.hint">ROM 与封面只保存在本机浏览器中，不会上传到服务器。</p>
+    <p id="launcherNote" class="launcher-note" role="status" aria-live="polite" hidden></p>
+    <div id="launcherEmpty" class="launcher-empty" hidden>
+      <span class="launcher-empty-mark" aria-hidden="true"><svg class="icon"><use href="#i-folder"></use></svg></span>
+      <strong data-i18n="launcher.emptyTitle">还没有 ROM</strong>
+      <p data-i18n="launcher.emptyText">上传一个 .gba 或 .zip 文件，它会保存在浏览器里，下次打开可直接开始。</p>
+      <button id="launcherEmptyUpload" class="btn btn-primary" type="button"><svg class="icon"><use href="#i-plus"></use></svg><span data-i18n="launcher.upload">上传 ROM</span></button>
+    </div>
+    <div id="romGrid" class="rom-grid"></div>
+    <div id="romMenu" class="rom-menu" role="menu" aria-label="更多操作" data-i18n-attr="aria-label:launcher.more" hidden></div>
+    <input id="launcherRomInput" type="file" accept=".gba,.agb,.bin,.zip" hidden>
+    <input id="coverInput" type="file" accept="image/*" hidden>
+  </section>
+
+  <!-- ============================== confirm dialog ============================== -->
+  <!-- Drawn in the page (instead of the browser's native confirm) for deleting ROMs. -->
+  <div id="confirmModal" class="confirm-modal" role="alertdialog" aria-modal="true" aria-labelledby="confirmTitle" aria-describedby="confirmText" hidden>
+    <div id="confirmBackdrop" class="confirm-backdrop"></div>
+    <div class="confirm-card">
+      <span class="confirm-icon" aria-hidden="true"><svg class="icon"><use id="confirmIcon" href="#i-trash"></use></svg></span>
+      <h2 id="confirmTitle" class="confirm-title"></h2>
+      <p id="confirmName" class="confirm-name" hidden></p>
+      <p id="confirmText" class="confirm-text"></p>
+      <div class="confirm-actions">
+        <button id="confirmCancel" class="btn btn-soft confirm-btn" type="button"></button>
+        <button id="confirmOk" class="btn confirm-btn confirm-btn-danger" type="button"></button>
+      </div>
+    </div>
+  </div>
+
+  <!-- In-page rename dialog: shown by "Rename" in a card's "⋮" menu. -->
+  <div id="renameModal" class="confirm-modal" role="dialog" aria-modal="true" aria-labelledby="renameTitle" aria-describedby="renameHint" hidden>
+    <div id="renameBackdrop" class="confirm-backdrop"></div>
+    <form id="renameForm" class="confirm-card rename-card" novalidate>
+      <span class="confirm-icon confirm-icon-edit" aria-hidden="true"><svg class="icon"><use href="#i-edit"></use></svg></span>
+      <h2 id="renameTitle" class="confirm-title"></h2>
+      <p id="renameHint" class="confirm-text rename-hint"></p>
+      <input id="renameInput" class="rename-input" type="text" maxlength="40" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done" aria-describedby="renameError">
+      <p id="renameError" class="rename-error" role="alert" hidden></p>
+      <div class="confirm-actions">
+        <button id="renameCancel" class="btn btn-soft confirm-btn" type="button"></button>
+        <button id="renameOk" class="confirm-btn confirm-btn-primary" type="submit"></button>
+      </div>
+    </form>
+  </div>
+
+  <!-- Launch transition: the clicked card spins and zooms, the view fades to black, then black fades into the game. -->
+  <div id="launchFx" class="launch-fx" aria-hidden="true" hidden>
+    <div id="launchBg" class="launch-bg"></div>
+    <div id="launchBlack" class="launch-black"></div>
+    <div id="launchFlyer" class="launch-flyer"></div>
+  </div>
+
   <!-- GBA.js core (BSD-2-Clause), vendored locally so the emulator works offline. -->
-  <script src="vendor/gbajs/js/util.js?v=1.0.13"></script>
-  <script src="vendor/gbajs/js/core.js?v=1.0.13"></script>
-  <script src="vendor/gbajs/js/arm.js?v=1.0.13"></script>
-  <script src="vendor/gbajs/js/thumb.js?v=1.0.13"></script>
-  <script src="vendor/gbajs/js/mmu.js?v=1.0.13"></script>
-  <script src="vendor/gbajs/js/io.js?v=1.0.13"></script>
-  <script src="vendor/gbajs/js/audio.js?v=1.0.13"></script>
-  <script src="vendor/gbajs/js/video.js?v=1.0.13"></script>
-  <script src="vendor/gbajs/js/video/proxy.js?v=1.0.13"></script>
-  <script src="vendor/gbajs/js/video/software.js?v=1.0.13"></script>
-  <script src="vendor/gbajs/js/irq.js?v=1.0.13"></script>
-  <script src="vendor/gbajs/js/keypad.js?v=1.0.13"></script>
-  <script src="vendor/gbajs/js/savedata.js?v=1.0.13"></script>
-  <script src="vendor/gbajs/js/gpio.js?v=1.0.13"></script>
-  <script src="vendor/gbajs/js/sio.js?v=1.0.13"></script>
-  <script src="vendor/gbajs/js/gba.js?v=1.0.13"></script>
-  <script src="js/config.js?v=1.0.13"></script>
+  <script src="vendor/gbajs/js/util.js?v=1.0.28"></script>
+  <script src="vendor/gbajs/js/core.js?v=1.0.28"></script>
+  <script src="vendor/gbajs/js/arm.js?v=1.0.28"></script>
+  <script src="vendor/gbajs/js/thumb.js?v=1.0.28"></script>
+  <script src="vendor/gbajs/js/mmu.js?v=1.0.28"></script>
+  <script src="vendor/gbajs/js/io.js?v=1.0.28"></script>
+  <script src="vendor/gbajs/js/audio.js?v=1.0.28"></script>
+  <script src="vendor/gbajs/js/video.js?v=1.0.28"></script>
+  <script src="vendor/gbajs/js/video/proxy.js?v=1.0.28"></script>
+  <script src="vendor/gbajs/js/video/software.js?v=1.0.28"></script>
+  <script src="vendor/gbajs/js/irq.js?v=1.0.28"></script>
+  <script src="vendor/gbajs/js/keypad.js?v=1.0.28"></script>
+  <script src="vendor/gbajs/js/savedata.js?v=1.0.28"></script>
+  <script src="vendor/gbajs/js/gpio.js?v=1.0.28"></script>
+  <script src="vendor/gbajs/js/sio.js?v=1.0.28"></script>
+  <script src="vendor/gbajs/js/gba.js?v=1.0.28"></script>
+  <script src="js/config.js?v=1.0.28"></script>
   <!-- Language files: each one registers itself on window.FreeGBALangs; add new languages here before js/i18n.js. -->
-  <script src="lang/zh-cn.js?v=1.0.13"></script>
-  <script src="lang/en.js?v=1.0.13"></script>
-  <script src="js/i18n.js?v=1.0.13"></script>
-  <script src="js/bios.js?v=1.0.13"></script>
-  <script src="js/app.js?v=1.0.13"></script>
+  <script src="lang/zh-cn.js?v=1.0.28"></script>
+  <script src="lang/en.js?v=1.0.28"></script>
+  <script src="js/i18n.js?v=1.0.28"></script>
+  <script src="js/bios.js?v=1.0.28"></script>
+  <script src="js/app.js?v=1.0.28"></script>
 </body>
 </html>

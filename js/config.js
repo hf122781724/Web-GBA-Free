@@ -123,6 +123,8 @@
     layouts: DEFAULT_LAYOUTS,
     orientation: 'auto',
     controlsVisible: true,
+    // FreeGBA: vibration feedback on ROM launch and virtual buttons.
+    vibration: true,
     speed: 1,
     volume: 0.8,
     muted: false,
@@ -187,6 +189,7 @@
 
     out.keyboardEnabled = raw.keyboardEnabled !== false;
     out.controlsVisible = raw.controlsVisible !== false;
+    out.vibration = raw.vibration !== false;
     out.muted = raw.muted === true;
     // FreeGBA: smoothing is now on by default. Settings saved by the older
     // version (version 1) kept the old default (false) even if the user never
